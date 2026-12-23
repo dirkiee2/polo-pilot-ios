@@ -63,7 +63,8 @@ jobs:
         run: bash scripts/screenshots.sh build/Build/Products/Debug-iphonesimulator/PoloPilot.app "$SIM" shots ${{ matrix.taak }}
       - name: Tests
         if: matrix.taak == 'tests'
-        timeout-minutes: 12
+        # De tests duren seconden, maar Xcode doet er soms 11 minuten over om de app te starten.
+        timeout-minutes: 25
         run: |
           mkdir -p shots
           xcodebuild test-without-building -project apple/PoloPilot.xcodeproj -scheme PoloPilot -destination "id=$SIM" \
