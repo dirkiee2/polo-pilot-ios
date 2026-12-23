@@ -12,7 +12,9 @@ concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # Een pull request uit deze repo is al getest bij de push. Alleen die uit een fork draait hier nog.
   kern:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     name: Rekenregels
     runs-on: ubuntu-latest
     container: swift:6.2
@@ -21,6 +23,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: swift test --package-path Core
   app:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     # Drie taken naast elkaar, elk met een eigen schone simulator.
     name: ${{ matrix.naam }}
     runs-on: xcode-27
@@ -77,6 +80,7 @@ jobs:
           path: shots
           retention-days: 14
   release:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     name: Releasebuild
     runs-on: xcode-27
     timeout-minutes: 25
