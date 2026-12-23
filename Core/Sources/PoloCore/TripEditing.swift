@@ -50,6 +50,10 @@ public enum TripEditing {
 
         result.purpose = last.distanceKm > first.distanceKm ? last.purpose : first.purpose
         result.note = notes(first.note, last.note)
+        let route = notes(first.deviatingRoute ?? "", last.deviatingRoute ?? "")
+        result.deviatingRoute = route.isEmpty ? nil : route
+        let detours = [first.privateDetourKm, last.privateDetourKm].compactMap { $0 }
+        result.privateDetourKm = detours.isEmpty ? nil : detours.reduce(0, +)
         result.consumption = weighted(first.consumption, first.distanceKm, last.consumption, last.distanceKm)
         result.pricePerLiter = weighted(first.pricePerLiter, first.distanceKm, last.pricePerLiter, last.distanceKm)
         return result
@@ -75,6 +79,8 @@ public enum TripEditing {
         second.id = UUID()
         second.startedAt = secondStart
         second.startOdometer = nil
+        // Bij welk deel de omrijkilometers horen is onbekend. Ze blijven bij het eerste, zodat ze niet dubbel tellen.
+        second.privateDetourKm = nil
         second.start = place(route, at: secondStart)
         second.breaks = trip.breaks.filter { $0.start >= secondStart }.sorted { $0.start < $1.start }
 

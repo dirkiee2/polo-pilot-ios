@@ -44,7 +44,7 @@ struct CarScreen: View {
             .defaultScrollAnchor(Demo.screen == "auto-onder" ? .bottom : .top)
             #endif
             .background {
-                LinearGradient(colors: [Color(red: 0.07, green: 0.09, blue: 0.13), .night], startPoint: .top, endPoint: .center).ignoresSafeArea()
+                LinearGradient(colors: [.nightTop, .night], startPoint: .top, endPoint: .center).ignoresSafeArea()
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { Button("Instellingen", systemImage: "gearshape") { sheet = .settings } }
@@ -85,7 +85,7 @@ struct CarScreen: View {
             HStack(spacing: 10) {
                 if !controller.car.plate.isEmpty { PlateView(plate: controller.car.plate) }
                 Label(statusText, systemImage: isDriving ? "road.lanes" : "parkingsign.circle.fill")
-                    .font(.subheadline.weight(.medium)).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
+                    .font(.subheadline.weight(.medium)).foregroundStyle(Color.muted).lineLimit(1)
             }
         }
     }
@@ -114,7 +114,7 @@ struct CarScreen: View {
             Label {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Stel je auto in").font(.headline)
-                    Text("Vul je kenteken in voor de APK-datum, of kies een eigen foto.").font(.subheadline).foregroundStyle(.white.opacity(0.8))
+                    Text("Vul je kenteken in voor de APK-datum, of kies een eigen foto.").font(.subheadline).foregroundStyle(Color.muted)
                 }
                 .multilineTextAlignment(.leading)
             } icon: {
@@ -165,9 +165,14 @@ struct CarScreen: View {
 }
 
 extension View {
+    /// Lijsten en formulieren op dezelfde achtergrond als de schermen met kaarten.
+    func nightBackground() -> some View {
+        scrollContentBackground(.hidden).background(Color.night)
+    }
+
     func card() -> some View {
         frame(maxWidth: .infinity, alignment: .leading).padding(16)
-            .background(Color.white.opacity(0.08), in: .rect(cornerRadius: 20))
+            .background(Color.card, in: .rect(cornerRadius: 20))
             .contentShape(.rect(cornerRadius: 20))
     }
 }
@@ -183,10 +188,10 @@ private struct QuickAction: View {
         Button(action: action) {
             VStack(spacing: 8) {
                 Image(systemName: symbol).font(.title3.weight(.semibold))
-                    .foregroundStyle(isPrimary ? Color.night : .white)
+                    .foregroundStyle(isPrimary ? Color.night : Color.primary)
                     .frame(width: 58, height: 58)
-                    .background(isPrimary ? Color.pilot : .white.opacity(0.12), in: .circle)
-                Text(title).font(.footnote.weight(.medium)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.8)
+                    .background(isPrimary ? Color.pilot : Color.primary.opacity(0.12), in: .circle)
+                Text(title).font(.footnote.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1).minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity)
             .opacity(isEnabled ? 1 : 0.4)
@@ -231,7 +236,7 @@ private struct FuelGauge: View {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text("±").font(.title2.bold())
                     CountingNumber(value: max(0, range)).font(.system(size: 44, weight: .bold, design: .rounded))
-                    Text("km bereik").font(.title3.weight(.medium)).foregroundStyle(.white.opacity(0.85))
+                    Text("km bereik").font(.title3.weight(.medium)).foregroundStyle(Color.muted)
                     Spacer()
                     if let fuel { Text("\(Dutch.number(fuel.liters)) l").font(.title3.weight(.medium)).monospacedDigit() }
                 }
@@ -239,14 +244,14 @@ private struct FuelGauge: View {
                 Text("Bereik nog onbekend").font(.title3.bold())
                 Text(hasFactory ? "Noteer een volle tank met kilometerstand. Dan schat de app je bereik."
                      : "Noteer twee keer een volle tank met kilometerstand. Dan schat de app je bereik uit je eigen verbruik.")
-                    .font(.subheadline).foregroundStyle(.white.opacity(0.8))
+                    .font(.subheadline).foregroundStyle(Color.muted)
             }
             if fuel?.isFactory == true {
-                Text("Schatting volgens fabrieksopgave").font(.subheadline).foregroundStyle(.white.opacity(0.8))
+                Text("Schatting volgens fabrieksopgave").font(.subheadline).foregroundStyle(Color.muted)
             }
             if let fuel {
                 GeometryReader { frame in
-                    Capsule().fill(.white.opacity(0.14))
+                    Capsule().fill(Color.primary.opacity(0.14))
                     Capsule().fill(LinearGradient(colors: fuel.level < 0.15 ? [.warning, .warning] : [Color.pilot, Color(red: 0.35, green: 0.90, blue: 0.80)],
                                                   startPoint: .leading, endPoint: .trailing))
                         .frame(width: max(10, frame.size.width * level))
@@ -270,9 +275,9 @@ private struct CardTitle: View {
 
     var body: some View {
         HStack {
-            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.white.opacity(0.8))
+            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(Color.muted)
             Spacer()
-            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.white.opacity(0.5)).accessibilityHidden(true)
+            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Color.primary.opacity(0.5)).accessibilityHidden(true)
         }
     }
 }
@@ -290,16 +295,16 @@ private struct MonthsCard: View {
                 CardTitle(title: "Deze maand gereden")
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     CountingNumber(value: months.last?.km ?? 0).font(.largeTitle.bold())
-                    Text("km").font(.title3.weight(.medium)).foregroundStyle(.white.opacity(0.85))
+                    Text("km").font(.title3.weight(.medium)).foregroundStyle(Color.muted)
                 }
                 Chart(months, id: \.start) { month in
                     BarMark(x: .value("Maand", Self.name(month.start)), y: .value("Kilometers", hasGrown || reduceMotion ? month.km : 0), width: .ratio(0.55))
-                        .foregroundStyle(month.start == months.last?.start ? Color.pilot : Color.white.opacity(0.28))
+                        .foregroundStyle(month.start == months.last?.start ? Color.pilot : Color.primary.opacity(0.28))
                         .cornerRadius(4)
                 }
                 .chartYScale(domain: 0...max(1, months.map(\.km).max() ?? 1))
                 .chartYAxis(.hidden)
-                .chartXAxis { AxisMarks { _ in AxisValueLabel().foregroundStyle(.white.opacity(0.8)) } }
+                .chartXAxis { AxisMarks { _ in AxisValueLabel().foregroundStyle(Color.muted) } }
                 .frame(height: 110)
                 .accessibilityHidden(true)
             }
@@ -324,10 +329,10 @@ private struct ConsumptionCard: View {
                 CardTitle(title: "Verbruik")
                 if let average = FuelLog.average(periods) {
                     CountingNumber(value: average, decimals: 1).font(.title.bold())
-                    Text("Liter per 100 km").font(.caption).foregroundStyle(.white.opacity(0.8))
+                    Text("Liter per 100 km").font(.caption).foregroundStyle(Color.muted)
                 } else {
                     Text("–").font(.title.bold())
-                    Text("Na twee volle tanks").font(.caption).foregroundStyle(.white.opacity(0.8))
+                    Text("Na twee volle tanks").font(.caption).foregroundStyle(Color.muted)
                 }
                 Spacer(minLength: 0)
                 if periods.count >= 2 {
@@ -376,7 +381,7 @@ private struct CostCard: View {
                     CountingNumber(value: stats.paid).font(.title.bold())
                 }
                 Text(stats.refuelCount == 1 ? "1 keer getankt deze maand" : "\(stats.refuelCount) keer getankt deze maand")
-                    .font(.caption).foregroundStyle(.white.opacity(0.8))
+                    .font(.caption).foregroundStyle(Color.muted)
                 Spacer(minLength: 0)
                 if let perKm = FuelLog.costPerKm(FuelLog.consumption(refuels)) {
                     Text("\(Dutch.euro(perKm, decimals: 3)) per km").font(.subheadline.weight(.semibold)).monospacedDigit()
@@ -406,12 +411,12 @@ private struct LastTripCard: View {
                     CardTitle(title: "Laatste rit · \(Dutch.day(trip.startedAt))")
                     Text("\(Dutch.number(trip.distanceKm)) km").font(.title.bold()).monospacedDigit()
                     Text("\(Dutch.duration(trip.drivingSeconds(at: trip.endedAt ?? trip.startedAt))) rijden · \(trip.purpose.label)")
-                        .font(.subheadline).foregroundStyle(.white.opacity(0.8))
+                        .font(.subheadline).foregroundStyle(Color.muted)
                 }
                 .padding(16)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.white.opacity(0.08))
+            .background(Color.card)
             .clipShape(.rect(cornerRadius: 20))
             .contentShape(.rect(cornerRadius: 20))
         }

@@ -26,6 +26,7 @@ struct GloveboxScreen: View {
             specs(box)
             papers(box)
         }
+        .nightBackground()
         .navigationTitle("Handschoenenkastje")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -80,7 +81,7 @@ struct GloveboxScreen: View {
     @ViewBuilder private func assistance(_ box: Glovebox) -> some View {
         Section("Pechhulp") {
             if box.assistancePhone.isEmpty {
-                Text("Nog geen telefoonnummer ingevuld.").foregroundStyle(.secondary)
+                Text("Nog geen telefoonnummer ingevuld.").foregroundStyle(Color.muted)
             } else {
                 Button { call(box.assistancePhone) } label: {
                     Label("Bel \(box.assistanceName.isEmpty ? "pechhulp" : box.assistanceName)", systemImage: "phone.fill").font(.title3.bold())

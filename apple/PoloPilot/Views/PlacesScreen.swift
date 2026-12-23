@@ -32,6 +32,7 @@ struct PlacesScreen: View {
             placeSection
             addSection
         }
+        .nightBackground()
         .navigationTitle("Vaste plekken")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editing) { PlaceEditor(place: $0) }
@@ -62,14 +63,14 @@ struct PlacesScreen: View {
     private var placeSection: some View {
         Section {
             if controller.places.isEmpty {
-                Text("Nog geen vaste plekken.").foregroundStyle(.secondary)
+                Text("Nog geen vaste plekken.").foregroundStyle(Color.muted)
             }
             ForEach(controller.places) { place in
                 Button { editing = place } label: {
                     Label {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(place.name).foregroundStyle(.white)
-                            Text("\(place.kind.label) · straal \(Int(place.radius)) m").font(.caption).foregroundStyle(.secondary)
+                            Text(place.name).foregroundStyle(Color.primary)
+                            Text("\(place.kind.label) · straal \(Int(place.radius)) m").font(.caption).foregroundStyle(Color.muted)
                         }
                     } icon: {
                         Image(systemName: place.kind.symbol)

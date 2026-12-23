@@ -20,6 +20,7 @@ struct VehicleCardScreen: View {
                 NoPlateSection()
             }
         }
+        .nightBackground()
         .navigationTitle("Voertuigkaart")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -135,6 +136,7 @@ struct RecallScreen: View {
                 Link(destination: RDW.registry) { Label("Open het terugroepregister van de RDW", systemImage: "safari") }
             }
         }
+        .nightBackground()
         .navigationTitle("Terugroepacties")
         .navigationBarTitleDisplayMode(.inline)
     }

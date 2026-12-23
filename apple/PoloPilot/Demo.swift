@@ -5,10 +5,14 @@ import PoloCore
 /// Fictieve gegevens voor schermafdrukken. Start met `-demo rit`, `-demo startvenster`, enzovoort.
 @MainActor
 enum Demo {
-    nonisolated static var screen: String? { UserDefaults.standard.string(forKey: "demo") }
+    private nonisolated static var argument: String? { UserDefaults.standard.string(forKey: "demo") }
+    /// Met `-licht` erachter toont hetzelfde scherm het lichte thema.
+    nonisolated static var screen: String? { argument.map { $0.replacingOccurrences(of: "-licht", with: "") } }
 
     static func apply(to controller: TripController) {
         guard let screen else { return }
+        // Altijd zetten: de instelling blijft anders staan voor de volgende schermafdruk.
+        controller.settings.theme = argument?.hasSuffix("-licht") == true ? .light : .dark
         if screen == "rijden" {
             // Een echte rit met gesimuleerde GPS, om opname op de achtergrond te controleren.
             controller.discard()
@@ -26,14 +30,30 @@ enum Demo {
         car.inspectionDue = now.addingTimeInterval(400 * 86_400)
         car.serviceKm = 60_000
         car.serviceDate = now.addingTimeInterval(24 * 86_400)
+        if screen == "rapport" {
+            car.availableFrom = now.addingTimeInterval(-500 * 86_400)
+            car.kmRate = 0.25
+        }
         controller.save(car)
         controller.garage.loadDemo(garage(now: now))
         controller.vehicle.loadDemo(vehicle(now: now))
         controller.parking.loadDemo(["auto", "auto-onder", "parkeren"].contains(screen) ? parking(now: now) : nil)
         // Alleen in het geheugen, zodat de andere schermen van een vorige start niets overhouden.
         let showsPlaces = screen == "plekken" || screen == "nakijken"
-        controller.loadDemo(active: active, trips: trips(now: now) + (showsPlaces ? placeTrips(now: now) : []),
-                            refuels: refuels(now: now), route: route(now: now), places: showsPlaces ? places : [])
+        var all = trips(now: now) + (showsPlaces ? placeTrips(now: now) : [])
+        var journeys: [Journey] = []
+        var extraRoutes: [UUID: [RoutePoint]] = [:]
+        if screen == "reizen" || screen == "reis" {
+            let back = returnTrip(now: now)
+            // Het vignet is voor vertrek gekocht en daarom zelf aangezet.
+            let vignette = controller.garage.data.expenses.filter { $0.kind == .vignette }.map(\.id)
+            journeys = [Journey(name: "Wintersport", tripIDs: [all[0].id, back.id], addedCosts: vignette),
+                        Journey(name: "Klus Amersfoort", tripIDs: [all[1].id])]
+            extraRoutes[back.id] = returnRoute(now: now)
+            all.append(back)
+        }
+        controller.loadDemo(active: active, trips: all.sorted { $0.startedAt > $1.startedAt }, refuels: refuels(now: now),
+                            route: route(now: now), places: showsPlaces ? places : [], journeys: journeys, extraRoutes: extraRoutes)
     }
 
     static func trip(now: Date, low: Bool) -> ActiveTrip {
@@ -77,6 +97,25 @@ enum Demo {
         return [long, short] + older
     }
 
+    /// De terugweg van de lange rit, voor de reis.
+    static func returnTrip(now: Date) -> Trip {
+        var trip = Trip(startedAt: now.addingTimeInterval(-86_400), startOdometer: 47_512)
+        trip.endedAt = trip.startedAt.addingTimeInterval(4.5 * 3600)
+        trip.endOdometer = 47_924
+        trip.start = Place(latitude: 50.09, longitude: 8.6, address: "Musterstraße 2, Frankfurt")
+        trip.end = Place(latitude: 52.06, longitude: 5.11, address: "Voorbeeldstraat 1, Utrecht")
+        return trip
+    }
+
+    static func returnRoute(now: Date) -> [RoutePoint] {
+        let points = route(now: now)
+        return points.indices.map { index in
+            var point = points[points.count - 1 - index]
+            point.time = now.addingTimeInterval(-86_400 + points[index].time.timeIntervalSince(points[0].time))
+            return point
+        }
+    }
+
     /// Grove lijn van Utrecht naar Frankfurt, met een halfuur pauze.
     static func route(now: Date) -> [RoutePoint] {
         let stops: [(Double, Double)] = [(52.06, 5.11), (52.00, 5.95), (51.86, 6.20), (51.53, 6.87), (50.96, 7.06), (50.78, 7.27),
@@ -87,9 +126,13 @@ enum Demo {
             for step in 0..<40 {
                 let part = Double(step) / 40, index = Double(leg * 40 + step)
                 let driven = index * 46
+                // Verzonnen heuvels, voor het hoogteprofiel.
+                let hill: Double = 160 * max(0, sin(index / 23))
+                let altitude: Double = 10 + index * 0.9 + hill
                 points.append(RoutePoint(time: start.addingTimeInterval(driven < 7000 ? driven : driven + 1500),
                                          latitude: stops[leg].0 + (stops[leg + 1].0 - stops[leg].0) * part,
-                                         longitude: stops[leg].1 + (stops[leg + 1].1 - stops[leg].1) * part, speed: 27 + 6 * sin(index / 9)))
+                                         longitude: stops[leg].1 + (stops[leg + 1].1 - stops[leg].1) * part, speed: 27 + 6 * sin(index / 9),
+                                         altitude: altitude))
             }
         }
         return points

@@ -56,6 +56,7 @@ struct FuelScreen: View {
                 }
                 DetourSection(input: $calculator, usesFactory: ownConsumption == nil && controller.car.factory != nil)
             }
+            .nightBackground()
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Tanken")
             .sheet(isPresented: $addsRefuel) { RefuelSheet() }
@@ -103,14 +104,14 @@ private struct StationRow: View {
         } label: {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(station.name).font(.headline).foregroundStyle(.white)
-                    Text(station.address).font(.subheadline).foregroundStyle(.white.opacity(0.75))
-                    Text("\(Dutch.number(station.distanceKm, decimals: 1)) km · \(station.product)").font(.caption).foregroundStyle(.white.opacity(0.75))
+                    Text(station.name).font(.headline).foregroundStyle(Color.primary)
+                    Text(station.address).font(.subheadline).foregroundStyle(Color.muted)
+                    Text("\(Dutch.number(station.distanceKm, decimals: 1)) km · \(station.product)").font(.caption).foregroundStyle(Color.muted)
                 }
                 .multilineTextAlignment(.leading)
                 Spacer()
                 if let price = station.price {
-                    Text(Dutch.euro(price, decimals: 3)).font(.title3.bold()).monospacedDigit().foregroundStyle(.white)
+                    Text(Dutch.euro(price, decimals: 3)).font(.title3.bold()).monospacedDigit().foregroundStyle(Color.primary)
                 }
             }
         }

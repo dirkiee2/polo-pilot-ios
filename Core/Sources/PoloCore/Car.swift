@@ -36,6 +36,14 @@ public struct Car: Codable, Equatable, Sendable {
     /// Fabrieksopgave van de RDW (WLTP, l/100 km), met het kenteken waarvoor die geldt.
     public var factoryConsumption: Double?
     public var factoryPlate: String?
+    /// Voor de rittenregistratie. Leeg: merk en type komen van de RDW, als die bekend zijn.
+    public var brand: String?
+    public var model: String?
+    /// Periode waarin je over de auto beschikt.
+    public var availableFrom: Date?
+    public var availableUntil: Date?
+    /// Eigen tarief per zakelijke kilometer in euro.
+    public var kmRate: Double?
 
     public init() {}
 
@@ -56,6 +64,11 @@ public struct Car: Codable, Equatable, Sendable {
         serviceDate = try values.decodeIfPresent(Date.self, forKey: .serviceDate)
         factoryConsumption = try values.decodeIfPresent(Double.self, forKey: .factoryConsumption)
         factoryPlate = try values.decodeIfPresent(String.self, forKey: .factoryPlate)
+        brand = try values.decodeIfPresent(String.self, forKey: .brand)
+        model = try values.decodeIfPresent(String.self, forKey: .model)
+        availableFrom = try values.decodeIfPresent(Date.self, forKey: .availableFrom)
+        availableUntil = try values.decodeIfPresent(Date.self, forKey: .availableUntil)
+        kmRate = try values.decodeIfPresent(Double.self, forKey: .kmRate)
     }
 }
 

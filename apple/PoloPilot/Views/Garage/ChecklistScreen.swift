@@ -35,6 +35,7 @@ struct ChecklistScreen: View {
                 Text("Haalt de vinkjes voor \(country.name) weg, voor een nieuwe reis.")
             }
         }
+        .nightBackground()
         .navigationTitle("Reischecklist")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -58,8 +59,8 @@ private struct ChecklistRow: View {
             Button(action: toggle) {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(isDone ? Color.pilot : Color.secondary).accessibilityHidden(true)
-                    Text(item.text).multilineTextAlignment(.leading).foregroundStyle(.white)
+                        .foregroundStyle(isDone ? Color.pilot : Color.muted).accessibilityHidden(true)
+                    Text(item.text).multilineTextAlignment(.leading).foregroundStyle(Color.primary)
                     Spacer(minLength: 0)
                 }
                 .contentShape(.rect)

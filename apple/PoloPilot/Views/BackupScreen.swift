@@ -9,6 +9,7 @@ struct BackupScreen: View {
             ManualBackupSection()
             RestoreSection()
         }
+        .nightBackground()
         .navigationTitle("Back-up")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -38,7 +39,7 @@ private struct AutoBackupSection: View {
         } header: {
             Text("Automatisch")
         } footer: {
-            Text("Na een rit of tankbeurt bewaart de app een back-up in de map die je kiest, bijvoorbeeld in iCloud Drive. De vorige versie blijft ook staan. Het bestand bevat je ritten, routes, vaste plekken, kenteken en garage, ook je documenten. Die zijn daar niet met Face ID beveiligd.")
+            Text("Na een rit of tankbeurt bewaart de app een back-up in de map die je kiest, bijvoorbeeld in iCloud Drive. De vorige versie blijft ook staan. Het bestand bevat je ritten, routes, reizen, vaste plekken, kenteken en garage, ook je documenten. Die zijn daar niet met Face ID beveiligd.")
         }
     }
 }
@@ -63,7 +64,7 @@ private struct ManualBackupSection: View {
         } header: {
             Text("Zelf bewaren")
         } footer: {
-            Text("Hierin zitten je ritten, routes, tankbeurten, vaste plekken je auto met kenteken en foto en je garage met documenten. Een rit die nog loopt, zit er niet in. Bewaar het bestand zelf, bijvoorbeeld in Bestanden.")
+            Text("Hierin zitten je ritten, routes, reizen, tankbeurten, vaste plekken, je auto met kenteken en foto en je garage met documenten. Een rit die nog loopt, zit er niet in. Bewaar het bestand zelf, bijvoorbeeld in Bestanden.")
         }
     }
 
@@ -156,6 +157,7 @@ private struct RestoreSection: View {
         let refuels = restore.newRefuels == 1 ? "1 tankbeurt" : "\(restore.newRefuels) tankbeurten"
         let present = restore.alreadyPresent == 1 ? "1 staat er al." : "\(restore.alreadyPresent) staan er al."
         let places = restore.newPlaces == 0 ? "" : restore.newPlaces == 1 ? " Ook 1 vaste plek." : " Ook \(restore.newPlaces) vaste plekken."
-        return "\(trips) en \(refuels) erbij. \(present)\(places)"
+        let journeys = restore.newJourneys == 0 ? "" : restore.newJourneys == 1 ? " Ook 1 reis." : " Ook \(restore.newJourneys) reizen."
+        return "\(trips) en \(refuels) erbij. \(present)\(places)\(journeys)"
     }
 }

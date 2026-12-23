@@ -26,14 +26,28 @@ extension TripStart {
 @Observable
 final class TripController: NSObject {
     private(set) var active: ActiveTrip?
-    private(set) var trips: [Trip] = [] { didSet { if trips != oldValue { autoBackup.schedule() } } }
-    private(set) var refuels: [Refuel] = [] { didSet { if refuels != oldValue { autoBackup.schedule() } } }
+    private(set) var trips: [Trip] = [] {
+        didSet {
+            guard trips != oldValue else { return }
+            autoBackup.schedule()
+            refreshWidget()
+        }
+    }
+    private(set) var refuels: [Refuel] = [] {
+        didSet {
+            guard refuels != oldValue else { return }
+            autoBackup.schedule()
+            refreshWidget()
+        }
+    }
     private(set) var places: [KnownPlace] = [] { didSet { if places != oldValue { autoBackup.schedule() } } }
+    private(set) var journeys: [Journey] = [] { didSet { if journeys != oldValue { autoBackup.schedule() } } }
     private(set) var car = Car() {
         didSet {
             guard car != oldValue else { return }
             autoBackup.schedule()
             planReminders()
+            refreshWidget()
         }
     }
     private(set) var carPhoto: UIImage? { didSet { if carPhoto != oldValue { autoBackup.schedule() } } }
@@ -43,6 +57,11 @@ final class TripController: NSObject {
     var problem: String?
     /// De opdracht *Getankt* opent hiermee het tankvenster.
     var showsRefuel = false
+    /// De knoppen in het Bedieningspaneel openen hiermee de rit of de parkeerplek.
+    var showsTrip = false
+    var showsParking = false
+    /// Tijdens het eerste laden is de stand voor de widgets nog niet compleet.
+    private var isLoaded = false
     @ObservationIgnored let addresses = AddressBook()
 
     let settings: Settings
@@ -84,13 +103,16 @@ final class TripController: NSObject {
         manager.desiredAccuracy = kCLLocationAccuracyBest
         manager.distanceFilter = 25
         manager.pausesLocationUpdatesAutomatically = false
+        display.completeWidget = { [weak self] in self?.widgetSnapshot($0) ?? $0 }
         load()
+        isLoaded = true
         logbook.log(active == nil ? "app gestart" : "app gestart met lopende rit")
         logbook.log(Self.describe(authorization))
         autoBackup.content = { [weak self] in
             // Zijn de garagegegevens nog niet gelezen, dan is een back-up niet compleet.
             guard let self, !garage.needsReload else { return nil }
-            return AutoBackup.Content(trips: trips, refuels: refuels, car: car, places: places, garage: garage.data)
+            return AutoBackup.Content(trips: trips, refuels: refuels, car: car, places: places, garage: garage.data,
+                                      journeys: journeys)
         }
         garage.onChange = { [weak self] in self?.autoBackup.schedule() }
         BreakRelay.handler = { [weak self] paused in
@@ -99,6 +121,7 @@ final class TripController: NSObject {
             return true
         }
         TripRelay.controller = self
+        ControlRelay.handler = { [weak self] in self?.open($0) }
         registerNotificationActions()
         // Stopte iOS de app na *Auto verlaten*, dan kan de rit inmiddels klaar zijn.
         finishIfParked()
@@ -108,6 +131,39 @@ final class TripController: NSObject {
             watchForRestart()
             display.end(last: lastTrip)
         }
+    }
+
+    private func open(_ action: ControlAction) {
+        switch action {
+        case .startTrip:
+            logbook.log("knop start rit")
+            if startAutomatically() == .unreadable {
+                problem = "Je gegevens zijn nog niet te lezen. Ontgrendel je iPhone en probeer het opnieuw."
+            } else {
+                showsTrip = true
+            }
+        case .refuel: showsRefuel = true
+        case .parking:
+            parking.reload()
+            showsParking = true
+        }
+    }
+
+    // MARK: - Widgets
+
+    func refreshWidget() {
+        guard isLoaded else { return }
+        display.refreshWidget(active == nil ? WidgetSnapshot(last: lastTrip) : WidgetSnapshot(status: status))
+    }
+
+    /// Zet de autogegevens en het thema bij de stand van de rit.
+    func widgetSnapshot(_ base: WidgetSnapshot, now: Date = Date()) -> WidgetSnapshot {
+        var snapshot = base
+        snapshot.theme = settings.theme.rawValue
+        // Zijn de bestanden nog niet te lezen, dan blijven de cijfers van de vorige keer staan.
+        snapshot.car = needsReload ? SharedStore.load().car
+            : WidgetCar(trips: trips, car: car, odometer: odometer(active: active?.trip), fuel: fuelEstimate, now: now, calendar: .current)
+        return snapshot
     }
 
     private func load() {
@@ -122,6 +178,7 @@ final class TripController: NSObject {
         read("De eerdere ritten zijn onleesbaar. Het bestand is apart bewaard.") { trips = try store.loadTrips() }
         read("De tankbeurten zijn onleesbaar. Het bestand is apart bewaard.") { refuels = try store.loadRefuels() }
         read("De vaste plekken zijn onleesbaar. Het bestand is apart bewaard.") { places = try store.loadPlaces() }
+        read("De reizen zijn onleesbaar. Het bestand is apart bewaard.") { journeys = try store.loadJourneys() }
         read("De gegevens van je auto zijn onleesbaar. Vul ze opnieuw in.") { car = try store.loadCar() ?? Car() }
         carPhoto = store.loadPhoto().flatMap(UIImage.init)
         // Een rit die al loopt, is nieuwer dan het bestand.
@@ -356,6 +413,8 @@ final class TripController: NSObject {
             guard save({ try store.save(routeText: texts.both, for: merged.id) }) else { return false }
         }
         let updated = Self.newestFirst(trips.filter { $0.id != idA && $0.id != idB } + [merged])
+        // Eerst de reizen: een id te veel doet niets, een rit die uit zijn reis valt wel.
+        guard extendJourneys(with: merged.id, ifContains: [idA, idB]) else { return false }
         guard save(trips: updated) else {
             // De ritten zijn niet veranderd, dus de route van de eerste ook niet.
             if previous.isEmpty { store.deleteRoute(merged.id) } else { try? store.save(routeText: previous, for: merged.id) }
@@ -380,6 +439,7 @@ final class TripController: NSObject {
             guard save({ try store.save(routeText: halves.second, for: parts.second.id) }) else { return false }
         }
         let updated = Self.newestFirst(trips.filter { $0.id != current.id } + [parts.first, parts.second])
+        guard extendJourneys(with: parts.second.id, ifContains: [current.id]) else { return false }
         guard save(trips: updated) else {
             store.deleteRoute(parts.second.id)
             return false
@@ -406,10 +466,11 @@ final class TripController: NSObject {
 
     /// Schrijft alles behalve de lopende rit naar één bestand om te delen.
     func backupFile() async throws -> URL {
-        let store = store, trips = trips, refuels = refuels, car = car, places = places, garageData = garage.data
+        let store = store, trips = trips, refuels = refuels, car = car, places = places, garageData = garage.data, journeys = journeys
         return try await Task.detached {
             let now = Date()
-            let data = try store.backup(trips: trips, refuels: refuels, car: car, places: places, garage: garageData, at: now).encoded()
+            let data = try store.backup(trips: trips, refuels: refuels, car: car, places: places, garage: garageData,
+                                        journeys: journeys, at: now).encoded()
             let file = URL.temporaryDirectory.appending(path: Backup.fileName(at: now, timeZone: .current))
             // Met documenten erin is het bestand net zo gevoelig als de documenten zelf.
             try data.write(to: file, options: [.atomic, garageData.attachmentNames.isEmpty ? .completeFileProtectionUntilFirstUserAuthentication : .completeFileProtection])
@@ -434,6 +495,7 @@ final class TripController: NSObject {
         refuels = restore.refuels
         car = restore.car
         places = restore.places
+        journeys = restore.journeys
         carPhoto = store.loadPhoto().flatMap(UIImage.init)
         logbook.log("back-up teruggezet")
         if active == nil { display.end(last: lastTrip) }
@@ -441,7 +503,8 @@ final class TripController: NSObject {
     }
 
     private func plan(restoring backup: Backup) -> Backup.Restore {
-        backup.restore(into: trips, refuels: refuels, car: car, places: places, existingRoutes: store.existingRoutes())
+        backup.restore(into: trips, refuels: refuels, car: car, places: places, journeys: journeys,
+                       existingRoutes: store.existingRoutes())
     }
 
     // MARK: - Herinneringen aan APK en onderhoud
@@ -481,6 +544,32 @@ final class TripController: NSObject {
     private func replace(places list: [KnownPlace]) -> Bool {
         guard saveList({ try store.save(places: list) }) else { return false }
         places = list
+        return true
+    }
+
+    // MARK: - Reizen
+
+    /// Voegt een reis toe of werkt hem bij.
+    @discardableResult
+    func save(_ journey: Journey) -> Bool {
+        var updated = journeys
+        if let index = updated.firstIndex(where: { $0.id == journey.id }) { updated[index] = journey } else { updated.append(journey) }
+        return replace(journeys: updated)
+    }
+
+    /// Alleen de bundel verdwijnt. De ritten en tankbeurten blijven.
+    func delete(_ journey: Journey) { replace(journeys: journeys.filter { $0.id != journey.id }) }
+
+    private func extendJourneys(with new: UUID, ifContains old: [UUID]) -> Bool {
+        var updated = journeys
+        for index in updated.indices { updated[index].include(new, ifContains: old) }
+        return updated == journeys || replace(journeys: updated)
+    }
+
+    @discardableResult
+    private func replace(journeys list: [Journey]) -> Bool {
+        guard saveList({ try store.save(journeys: list) }) else { return false }
+        journeys = list
         return true
     }
 
@@ -831,14 +920,18 @@ final class TripController: NSObject {
     }
 
     #if DEBUG
-    func loadDemo(active: ActiveTrip?, trips: [Trip], refuels: [Refuel], route: [RoutePoint], places: [KnownPlace]) {
+    func loadDemo(active: ActiveTrip?, trips: [Trip], refuels: [Refuel], route: [RoutePoint], places: [KnownPlace],
+                  journeys: [Journey] = [], extraRoutes: [UUID: [RoutePoint]] = [:]) {
         self.active = active
         self.trips = trips
         self.refuels = refuels
         self.places = places
-        if let id = trips.first?.id {
+        self.journeys = journeys
+        var routes = extraRoutes
+        if let id = trips.first?.id { routes[id] = route }
+        for (id, points) in routes {
             store.deleteRoute(id)
-            try? store.append(route: route, to: id)
+            try? store.append(route: points, to: id)
         }
         if let active, let status { display.renew(status, tripID: active.trip.id, always: true) }
     }
@@ -849,7 +942,8 @@ extension TripController: CLLocationManagerDelegate {
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         let samples = locations.map {
             GeoSample(time: $0.timestamp, latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude,
-                      accuracy: $0.horizontalAccuracy, speed: $0.speed >= 0 ? $0.speed : nil)
+                      accuracy: $0.horizontalAccuracy, speed: $0.speed >= 0 ? $0.speed : nil,
+                      altitude: $0.verticalAccuracy > 0 ? $0.altitude : nil)
         }
         Task { @MainActor in
             self.lastGPSError = nil

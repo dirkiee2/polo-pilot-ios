@@ -58,6 +58,10 @@ public struct Trip: Codable, Identifiable, Equatable, Sendable {
     public var isManual: Bool
     /// Vanzelf begonnen of afgerond: de soort is nog niet door de bestuurder bevestigd.
     public var needsReview: Bool
+    /// Alleen als de gereden route afweek van de gebruikelijke, voor de rittenregistratie.
+    public var deviatingRoute: String?
+    /// Kilometers die privé zijn omgereden tijdens een zakelijke rit.
+    public var privateDetourKm: Double?
 
     public init(id: UUID = UUID(), purpose: TripPurpose = .personal, startedAt: Date, startOdometer: Int? = nil) {
         self.id = id
@@ -92,6 +96,8 @@ public struct Trip: Codable, Identifiable, Equatable, Sendable {
         note = try values.decodeIfPresent(String.self, forKey: .note) ?? ""
         isManual = try values.decodeIfPresent(Bool.self, forKey: .isManual) ?? false
         needsReview = try values.decodeIfPresent(Bool.self, forKey: .needsReview) ?? false
+        deviatingRoute = try values.decodeIfPresent(String.self, forKey: .deviatingRoute)
+        privateDetourKm = try values.decodeIfPresent(Double.self, forKey: .privateDetourKm)
     }
 
     public var odometerKm: Int? {
@@ -101,6 +107,10 @@ public struct Trip: Codable, Identifiable, Equatable, Sendable {
 
     /// De kilometerteller gaat voor. Zonder beide standen geldt de GPS-meting.
     public var distanceKm: Double { odometerKm.map(Double.init) ?? gpsMeters / 1000 }
+
+    /// Zakelijke kilometers, zonder de privé omgereden kilometers.
+    public var businessKm: Double { purpose == .business ? max(0, distanceKm - max(0, privateDetourKm ?? 0)) : 0 }
+    public var personalKm: Double { distanceKm - businessKm }
 
     public var liters: Double? { consumption.map { distanceKm * $0 / 100 } }
 

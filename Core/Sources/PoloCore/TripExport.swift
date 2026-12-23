@@ -46,7 +46,7 @@ public enum TripExport {
         return document([header] + rows)
     }
 
-    private static func document(_ rows: [[String]]) -> String {
+    static func document(_ rows: [[String]]) -> String {
         "\u{FEFF}" + rows.map { $0.map(escape).joined(separator: ";") }.joined(separator: "\r\n") + "\r\n"
     }
 
@@ -55,7 +55,7 @@ public enum TripExport {
             ? String(format: "%.4f, %.4f", locale: Locale(identifier: "en_US_POSIX"), place.latitude, place.longitude) : "")
     }
 
-    private static func plain(_ value: Double, _ decimals: Int) -> String {
+    static func plain(_ value: Double, _ decimals: Int) -> String {
         Dutch.number(value, decimals: decimals).replacingOccurrences(of: ".", with: "")
     }
 

@@ -82,7 +82,7 @@ struct StatsScreen: View {
         return VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(Dutch.number(picked ?? stats.km)) km").font(.largeTitle.bold()).monospacedDigit()
-                Text(bar.map(caption) ?? "Gereden").font(.subheadline).foregroundStyle(.white.opacity(0.8))
+                Text(bar.map(caption) ?? "Gereden").font(.subheadline).foregroundStyle(Color.muted)
             }
             .accessibilityElement(children: .combine)
             if stats.bars.isEmpty {
@@ -92,7 +92,7 @@ struct StatsScreen: View {
             }
         }
         .padding(16)
-        .background(Color.white.opacity(0.08), in: .rect(cornerRadius: 20))
+        .background(Color.card, in: .rect(cornerRadius: 20))
     }
 
     @ViewBuilder
@@ -108,7 +108,7 @@ struct StatsScreen: View {
         .chartXSelection(value: $selected)
         .chartYAxis {
             AxisMarks(position: .trailing, values: .automatic(desiredCount: 4)) { value in
-                AxisGridLine().foregroundStyle(.white.opacity(0.12))
+                AxisGridLine().foregroundStyle(Color.primary.opacity(0.12))
                 AxisValueLabel { if let km = value.as(Double.self) { Text(Dutch.number(km)) } }
             }
         }
@@ -140,7 +140,7 @@ struct StatsScreen: View {
 }
 
 private extension Color {
-    // Samen gecontroleerd op contrast en kleurenblindheid tegen een donkere achtergrond.
+    // Samen gecontroleerd op contrast en kleurenblindheid; ook op wit halen beide ruim 3:1.
     static let personalBar = Color(red: 0.224, green: 0.529, blue: 0.898)
     static let businessBar = Color(red: 0.851, green: 0.349, blue: 0.149)
 }

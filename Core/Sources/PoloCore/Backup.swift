@@ -23,9 +23,12 @@ public struct Backup: Codable, Equatable, Sendable {
     public var garage: GarageData?
     /// Bijlagen uit de garage, van bestandsnaam naar inhoud.
     public var documents: [String: Data]?
+    /// Ontbreekt in back-ups van voor de reizen.
+    public var journeys: [Journey]?
 
     public init(createdAt: Date, trips: [Trip], refuels: [Refuel], car: Car?, routes: [String: String], photo: Data?,
-                places: [KnownPlace]? = nil, garage: GarageData? = nil, documents: [String: Data]? = nil) {
+                places: [KnownPlace]? = nil, garage: GarageData? = nil, documents: [String: Data]? = nil,
+                journeys: [Journey]? = nil) {
         version = Self.currentVersion
         self.createdAt = createdAt
         self.trips = trips
@@ -36,6 +39,7 @@ public struct Backup: Codable, Equatable, Sendable {
         self.places = places
         self.garage = garage
         self.documents = documents
+        self.journeys = journeys
     }
 
     public func encoded() throws -> Data { try JSONEncoder().encode(self) }

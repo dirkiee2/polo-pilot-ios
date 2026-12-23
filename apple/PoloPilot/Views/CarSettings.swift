@@ -59,6 +59,7 @@ struct CarSettings: View {
                 Text("De volgende onderhoudsbeurt staat in je onderhoudsboekje of op het display van de auto.")
             }
         }
+        .nightBackground()
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Mijn auto")
         .navigationBarTitleDisplayMode(.inline)

@@ -25,6 +25,7 @@ struct MaintenanceScreen: View {
             tires
             timeline
         }
+        .nightBackground()
         .navigationTitle("Onderhoud")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { Button("Voeg iets toe", systemImage: "plus") { sheet = .entry(nil) } }
@@ -88,7 +89,7 @@ struct MaintenanceScreen: View {
     private var timeline: some View {
         Section("Logboek") {
             if garage.data.entries.isEmpty {
-                Text("Nog niets genoteerd. Voeg een beurt, APK of reparatie toe met de plusknop.").foregroundStyle(.secondary)
+                Text("Nog niets genoteerd. Voeg een beurt, APK of reparatie toe met de plusknop.").foregroundStyle(Color.muted)
             }
             ForEach(garage.data.entries) { entry in
                 Button { sheet = .entry(entry) } label: { MaintenanceRow(entry: entry) }
@@ -116,9 +117,9 @@ struct StatusLabel: View {
 
     private var color: Color {
         switch status {
-        case .good: Color(red: 0.35, green: 0.85, blue: 0.55)
+        case .good: .good
         case .soon: .warning
-        case .late: Color(red: 1.0, green: 0.48, blue: 0.45)
+        case .late: .late
         }
     }
 }
@@ -151,14 +152,14 @@ private struct MaintenanceRow: View {
             }
             Text([Dutch.day(entry.date), entry.odometer.map { "\(Dutch.number(Double($0))) km" }, entry.garage.isEmpty ? nil : entry.garage]
                 .compactMap { $0 }.joined(separator: " · "))
-                .font(.subheadline).foregroundStyle(.secondary)
+                .font(.subheadline).foregroundStyle(Color.muted)
             if !entry.note.isEmpty { Text(entry.note).font(.subheadline).lineLimit(2) }
             if !entry.attachments.isEmpty {
                 Label(entry.attachments.count == 1 ? "1 bijlage" : "\(entry.attachments.count) bijlagen", systemImage: "paperclip")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(Color.muted)
             }
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(Color.primary)
         .accessibilityElement(children: .combine)
     }
 }

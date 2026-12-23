@@ -2,12 +2,6 @@ import PoloCore
 import SwiftUI
 import WidgetKit
 
-extension Color {
-    static let night = Color(red: 0.03, green: 0.035, blue: 0.05)
-    static let pilot = Color(red: 0.35, green: 0.70, blue: 1.0)
-    static let warning = Color(red: 1.0, green: 0.72, blue: 0.25)
-}
-
 extension TripStatus {
     var symbol: String {
         if isPaused { return "cup.and.saucer.fill" }
@@ -53,6 +47,8 @@ struct CompactTripView: View {
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .combine)
+        // CarPlay blijft donker, welk thema je ook kiest.
+        .environment(\.colorScheme, .dark)
     }
 }
 
@@ -89,6 +85,7 @@ struct LockScreenTripView: View {
         }
         .foregroundStyle(.white)
         .padding(16)
+        .environment(\.colorScheme, .dark)
     }
 }
 
@@ -98,7 +95,7 @@ struct Metric: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption).foregroundStyle(.white.opacity(0.8))
+            Text(title).font(.caption).foregroundStyle(Color.muted)
             Text(value).font(.headline).monospacedDigit()
         }
         .lineLimit(1)
@@ -148,5 +145,7 @@ struct TripWidgetView: View {
         }
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // Deze widget staat ook in CarPlay en blijft daarom donker.
+        .environment(\.colorScheme, .dark)
     }
 }

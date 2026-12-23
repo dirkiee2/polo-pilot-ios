@@ -14,6 +14,7 @@ final class AutoBackup {
         var car: Car
         var places: [KnownPlace]
         var garage = GarageData()
+        var journeys: [Journey] = []
     }
 
     private(set) var folderName: String?
@@ -194,10 +195,12 @@ enum BackupFiles {
             }
         }
         let data = try store.backup(trips: content.trips, refuels: content.refuels, car: content.car, places: content.places,
-                                    garage: content.garage, cached: old?.documents ?? [:], at: date).encoded()
+                                    garage: content.garage, cached: old?.documents ?? [:], journeys: content.journeys,
+                                    at: date).encoded()
         // Zonder wijziging blijft de vorige versie de echte vorige.
         if let existing, let old, old.trips != content.trips || old.refuels != content.refuels || old.car != content.car
-            || (old.places ?? []) != content.places || (old.garage ?? GarageData()) != content.garage {
+            || (old.places ?? []) != content.places || (old.garage ?? GarageData()) != content.garage
+            || (old.journeys ?? []) != content.journeys {
             try coordinatedWrite(existing, to: folder.appending(path: previousName))
         }
         try coordinatedWrite(data, to: file)

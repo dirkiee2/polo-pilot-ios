@@ -16,14 +16,19 @@ struct LastTrip: Codable, Equatable, Sendable {
     var endedAt: Date
 }
 
+/// Nieuwe velden zijn altijd optioneel, zodat een oude stand leesbaar blijft.
 struct WidgetSnapshot: Codable, Equatable, Sendable {
     var status: TripStatus?
     var last: LastTrip?
+    var car: WidgetCar?
+    /// `AppTheme` van de app, voor de widgets op het beginscherm.
+    var theme: String?
 }
 
 enum SharedStore {
     static let group = "group.nl.polopilot.app"
     static let widgetKind = "PoloPilotWidget"
+    static let carWidgetKind = "PoloPilotCarWidget"
     private static let key = "widgetSnapshot"
     private static var defaults: UserDefaults? { UserDefaults(suiteName: group) }
 

@@ -32,6 +32,16 @@ struct SettingsScreen: View {
                     Text("Geef plekken zoals thuis en werk een naam.")
                 }
                 Section {
+                    Picker("Thema", selection: $settings.theme) {
+                        ForEach(AppTheme.allCases, id: \.self) { Text($0.label) }
+                    }
+                    .pickerStyle(.segmented)
+                } header: {
+                    Text("Uiterlijk")
+                } footer: {
+                    Text("Systeem volgt de instelling van je iPhone. CarPlay en de rit op je toegangsscherm blijven donker.")
+                }
+                Section {
                     Stepper("Pauze na \(Dutch.duration(Double(settings.breakMinutes) * 60))", value: $settings.breakMinutes, in: 30...180, step: 15)
                     Stepper("Reserve \(settings.reserveKm) km", value: $settings.reserveKm, in: 20...150, step: 10)
                 } header: {
@@ -86,6 +96,7 @@ struct SettingsScreen: View {
                     Text("Technische meldingen met tijd, om een fout te onderzoeken. Er staan geen locaties of kenteken in.")
                 }
             }
+            .nightBackground()
             #if DEBUG
             .navigationDestination(isPresented: $showsPlaces) { PlacesScreen() }
             .onAppear { if Demo.screen == "plekken" { showsPlaces = true } }
@@ -97,6 +108,7 @@ struct SettingsScreen: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Sluit", role: .close) { dismiss() } } }
             .onChange(of: settings.breakMinutes) { controller.applySettings() }
             .onChange(of: settings.reserveKm) { controller.applySettings() }
+            .onChange(of: settings.theme) { controller.refreshWidget() }
         }
     }
 

@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Waar je in het tabblad Ritten heen kunt.
 enum LogRoute: Hashable {
-    case trip(UUID), check, review
+    case trip(UUID), check, review, journeys, journey(UUID), report
 }
 
 enum LogSection: Hashable { case trips, stats }
@@ -14,6 +14,8 @@ struct LogScreen: View {
     @State private var tripToDelete: Trip?
     @State private var path: [LogRoute] = []
     @State private var showsAdd = false
+    @State private var filter = TripFilter()
+    @State private var showsFilter = false
     /// Alleen opnieuw berekend als de ritten veranderen.
     @State private var issueCount = 0
 
@@ -39,6 +41,9 @@ struct LogScreen: View {
                 switch route {
                 case .check: OdometerCheckScreen()
                 case .review: ReviewScreen()
+                case .journeys: JourneyListScreen()
+                case .journey(let id): JourneyDetail(id: id)
+                case .report: TaxReportScreen()
                 case .trip(let id):
                     // Na splitsen verandert de eindtijd. Dan beginnen de invoervelden en de kaart opnieuw.
                     if let trip = controller.trips.first(where: { $0.id == id }) { TripDetail(trip: trip).id(trip.endedAt) }
@@ -53,6 +58,10 @@ struct LogScreen: View {
                 return !controller.trips.contains { $0.id == id }
             }
         }
+        // Een verwijderde reis mag niet als filter blijven hangen, dan lijkt de lijst leeg.
+        .onChange(of: controller.journeys) {
+            if let id = filter.journeyID, !controller.journeys.contains(where: { $0.id == id }) { filter.journeyID = nil }
+        }
         #if DEBUG
         .onAppear {
             switch Demo.screen {
@@ -60,6 +69,12 @@ struct LogScreen: View {
             case "toevoegen": showsAdd = true
             case "sluitcontrole": path = [.check]
             case "nakijken": path = [.review]
+            case "zoeken":
+                filter.query = "utrecht"
+                filter.purpose = .business
+            case "reizen": path = [.journeys]
+            case "reis": if let id = controller.journeys.first?.id { path = [.journeys, .journey(id)] }
+            case "rapport": path = [.report]
             default: break
             }
         }
@@ -67,7 +82,10 @@ struct LogScreen: View {
     }
 
     private var tripList: some View {
-        List {
+        let shown = filter.isActive
+            ? filter.apply(to: controller.trips, places: controller.places, journeys: controller.journeys, now: Date(), calendar: .current)
+            : controller.trips
+        return List {
             reviewRow
             if issueCount > 0 {
                 NavigationLink(value: LogRoute.check) {
@@ -76,15 +94,15 @@ struct LogScreen: View {
                         .font(.subheadline).foregroundStyle(Color.warning)
                 }
             }
-            if !controller.trips.isEmpty {
+            if !filter.isActive, !controller.trips.isEmpty || !controller.journeys.isEmpty {
                 Section {
-                    LabeledContent("Zakelijk", value: total(.business))
-                    LabeledContent("Privé", value: total(.personal))
-                } header: {
-                    Text("Dit jaar")
+                    NavigationLink(value: LogRoute.journeys) { Label("Reizen", systemImage: "suitcase") }
+                    NavigationLink(value: LogRoute.report) { Label("Belastingrapport", systemImage: "doc.text") }
                 }
             }
-            ForEach(months, id: \.start) { month in
+            if !controller.trips.isEmpty { totals(shown) }
+            if filter.isActive, shown.isEmpty { noMatches }
+            ForEach(months(shown), id: \.start) { month in
                 Section {
                     ForEach(month.trips) { trip in
                         NavigationLink(value: LogRoute.trip(trip.id)) { TripRow(trip: trip) }
@@ -106,7 +124,15 @@ struct LogScreen: View {
                 ContentUnavailableView("Nog geen ritten", systemImage: "road.lanes", description: Text("Een afgeronde rit staat hier vanzelf."))
             }
         }
+        .nightBackground()
+        .searchable(text: $filter.query, prompt: "Adres, plaats of notitie")
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Filter", systemImage: filter.isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle") {
+                    showsFilter = true
+                }
+                .accessibilityValue(filter.isActive ? "Aan" : "Uit")
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Voeg een rit toe", systemImage: "plus") { showsAdd = true }
             }
@@ -119,6 +145,7 @@ struct LogScreen: View {
             }
         }
         .sheet(isPresented: $showsAdd) { AddTripSheet() }
+        .sheet(isPresented: $showsFilter) { TripFilterSheet(filter: $filter) }
         .alert("Rit verwijderen?", isPresented: Binding(get: { tripToDelete != nil }, set: { if !$0 { tripToDelete = nil } }), presenting: tripToDelete) { trip in
             Button("Verwijder", role: .destructive) { controller.delete(trip) }
             Button("Annuleer", role: .cancel) {}
@@ -137,18 +164,38 @@ struct LogScreen: View {
         }
     }
 
-    private var months: [(start: Date, trips: [Trip])] {
-        let calendar = Calendar.current
-        return Dictionary(grouping: controller.trips) { calendar.dateInterval(of: .month, for: $0.startedAt)?.start ?? $0.startedAt }
-            .map { (start: $0.key, trips: $0.value.sorted { $0.startedAt > $1.startedAt }) }
-            .sorted { $0.start > $1.start }
+    /// Zonder filter de totalen van dit jaar, met filter van precies wat in de lijst staat.
+    private func totals(_ shown: [Trip]) -> some View {
+        let calendar = Calendar.current, year = calendar.component(.year, from: Date())
+        let counted = filter.isActive ? shown : shown.filter { calendar.component(.year, from: $0.startedAt) == year }
+        return Section {
+            LabeledContent("Zakelijk", value: "\(Dutch.number(counted.reduce(0) { $0 + $1.businessKm })) km")
+            LabeledContent("Privé", value: "\(Dutch.number(counted.reduce(0) { $0 + $1.personalKm })) km")
+            if filter.isActive {
+                Button("Wis filter") { filter = TripFilter() }
+            }
+        } header: {
+            Text(filter.isActive ? "Volgens je filter: \(shown.count) van \(controller.trips.count) ritten" : "Dit jaar")
+        }
     }
 
-    private func total(_ purpose: TripPurpose) -> String {
-        let calendar = Calendar.current, year = calendar.component(.year, from: Date())
-        let km = controller.trips.filter { $0.purpose == purpose && calendar.component(.year, from: $0.startedAt) == year }
-            .reduce(0) { $0 + $1.distanceKm }
-        return "\(Dutch.number(km)) km"
+    private var noMatches: some View {
+        Section {
+            ContentUnavailableView {
+                Label("Geen ritten gevonden", systemImage: "magnifyingglass")
+            } description: {
+                Text("Geen rit past bij je zoekwoord en filter.")
+            } actions: {
+                Button("Wis filter") { filter = TripFilter() }
+            }
+        }
+    }
+
+    private func months(_ trips: [Trip]) -> [(start: Date, trips: [Trip])] {
+        let calendar = Calendar.current
+        return Dictionary(grouping: trips) { calendar.dateInterval(of: .month, for: $0.startedAt)?.start ?? $0.startedAt }
+            .map { (start: $0.key, trips: $0.value.sorted { $0.startedAt > $1.startedAt }) }
+            .sorted { $0.start > $1.start }
     }
 }
 
@@ -162,7 +209,7 @@ struct CSVFile: Transferable {
     }
 }
 
-private struct TripRow: View {
+struct TripRow: View {
     @Environment(TripController.self) private var controller
     let trip: Trip
 
@@ -174,9 +221,9 @@ private struct TripRow: View {
                 Text("\(Dutch.number(trip.distanceKm)) km").font(.headline).monospacedDigit()
             }
             Text("\(name(trip.start) ?? "Onbekend vertrek") → \(name(trip.end) ?? "onbekende aankomst")")
-                .font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                .font(.subheadline).foregroundStyle(Color.muted).lineLimit(2)
             HStack {
-                Text(trip.purpose.label).font(.caption.weight(.semibold)).foregroundStyle(trip.purpose == .business ? Color.pilot : .secondary)
+                Text(trip.purpose.label).font(.caption.weight(.semibold)).foregroundStyle(trip.purpose == .business ? Color.pilot : .muted)
                 if trip.needsReview {
                     Label("Nakijken", systemImage: "questionmark.circle.fill").font(.caption.weight(.semibold)).foregroundStyle(Color.warning)
                 }
@@ -198,6 +245,7 @@ private struct TripDetail: View {
     @State private var endOdometer: String
     @State private var consumption: String
     @State private var price: String
+    @State private var detour: String
 
     init(trip: Trip) {
         self.trip = trip
@@ -205,6 +253,7 @@ private struct TripDetail: View {
         _endOdometer = State(initialValue: trip.endOdometer.map(String.init) ?? "")
         _consumption = State(initialValue: trip.consumption.map { Dutch.number($0, decimals: 1) } ?? "")
         _price = State(initialValue: trip.pricePerLiter.map { Dutch.number($0, decimals: 3) } ?? "")
+        _detour = State(initialValue: trip.privateDetourKm.map { Dutch.number($0, decimals: 1) } ?? "")
     }
 
     var body: some View {
@@ -284,9 +333,11 @@ private struct TripDetail: View {
             } header: {
                 Text("Notitie")
             } footer: {
-                if trip.purpose == .business { Text("Noteer hier ook een afwijkende route en de kilometers van een privé-omweg.") }
+                if trip.purpose == .business { Text("Noteer hier het doel van de rit, bijvoorbeeld de klant die je bezocht.") }
             }
+            if trip.purpose == .business || trip.deviatingRoute != nil || trip.privateDetourKm != nil { registrationSection }
         }
+        .nightBackground()
         .task(id: trip.id) { route = await controller.route(of: trip.id) }
         .sheet(item: $newPlace) { PlaceEditor(place: $0) }
         .fullScreenCover(isPresented: $showsMap) {
@@ -300,6 +351,23 @@ private struct TripDetail: View {
         .onChange(of: endOdometer) { _, new in if new.isEmpty || Dutch.whole(new) != nil { edit { $0.endOdometer = Dutch.whole(new) } } }
         .onChange(of: consumption) { _, new in if new.isEmpty || Dutch.decimal(new) != nil { edit { $0.consumption = Dutch.decimal(new) } } }
         .onChange(of: price) { _, new in if new.isEmpty || Dutch.decimal(new) != nil { edit { $0.pricePerLiter = Dutch.decimal(new) } } }
+        .onChange(of: detour) { _, new in if new.isEmpty || Dutch.decimal(new) != nil { edit { $0.privateDetourKm = Dutch.decimal(new) } } }
+    }
+
+    private var registrationSection: some View {
+        Section {
+            TextField("Afwijkende route", text: Binding(get: { trip.deviatingRoute ?? "" },
+                                                        set: { new in edit { $0.deviatingRoute = new.isEmpty ? nil : new } }), axis: .vertical)
+            NumberField(title: "Privé omgereden", text: $detour, unit: "km")
+        } header: {
+            Text("Rittenregistratie")
+        } footer: {
+            if (trip.privateDetourKm ?? 0) > trip.distanceKm {
+                Text("Je hebt meer omgereden kilometers ingevuld dan de rit lang is.").foregroundStyle(Color.warning)
+            } else {
+                Text("Alleen invullen als je anders reed dan normaal, of privé bent omgereden. Die kilometers tellen als privé.")
+            }
+        }
     }
 
     private var averageSpeed: Double? {
@@ -321,7 +389,7 @@ private struct TripDetail: View {
 
     @ViewBuilder private func placeRow(_ place: Place?, _ end: String) -> some View {
         if let known = PlaceRules.match(place, in: controller.places) {
-            Label(known.name, systemImage: known.kind.symbol).foregroundStyle(.secondary)
+            Label(known.name, systemImage: known.kind.symbol).foregroundStyle(Color.muted)
                 .accessibilityLabel("Vaste plek bij \(end): \(known.name)")
         } else if let place, place.hasLocation {
             Button("Bewaar als vaste plek", systemImage: "mappin.and.ellipse") { newPlace = .new(at: place) }

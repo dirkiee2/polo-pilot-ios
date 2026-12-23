@@ -1,5 +1,6 @@
 import PoloCore
 import SwiftUI
+import UIKit
 
 @main
 struct PoloPilotApp: App {
@@ -15,15 +16,23 @@ struct PoloPilotApp: App {
         #endif
     }
 
+    @ViewBuilder private var content: some View {
+        #if DEBUG
+        if Demo.screen == "widgets" { WidgetGallery() } else { RootView() }
+        #else
+        RootView()
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup {
-            RootView()
+            content
                 .environment(controller)
                 .environment(controller.settings)
                 .environment(controller.garage)
                 .environment(fuel)
                 .environment(\.locale, Locale(identifier: "nl_NL"))
-                .preferredColorScheme(.dark)
+                .modifier(ThemeModifier(settings: controller.settings))
                 .tint(.pilot)
         }
         .onChange(of: phase) { _, new in
@@ -31,6 +40,24 @@ struct PoloPilotApp: App {
             case .active: controller.becameActive()
             case .background: controller.enteredBackground()
             default: break
+            }
+        }
+    }
+}
+
+/// Zet het thema op het hele venster. `preferredColorScheme` gaat in een open blad niet betrouwbaar terug naar Systeem.
+private struct ThemeModifier: ViewModifier {
+    let settings: Settings
+
+    func body(content: Content) -> some View {
+        content.onChange(of: settings.theme, initial: true) { _, theme in
+            let style: UIUserInterfaceStyle = switch theme {
+            case .dark: .dark
+            case .light: .light
+            case .system: .unspecified
+            }
+            for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+                for window in scene.windows { window.overrideUserInterfaceStyle = style }
             }
         }
     }
@@ -54,7 +81,13 @@ struct RootView: View {
             Tab("Garage", systemImage: "wrench.and.screwdriver", value: AppTab.garage) { GarageScreen(path: $garagePath) }
             Tab("Tanken", systemImage: "fuelpump", value: AppTab.fuel) { FuelScreen() }
         }
-        .onOpenURL { _ in tab = .trip }
+        .onOpenURL { url in tab = url.host() == "auto" ? .car : .trip }
+        .onChange(of: controller.showsTrip, initial: true) {
+            guard controller.showsTrip else { return }
+            controller.showsTrip = false
+            tab = .trip
+        }
+        .sheet(isPresented: $controller.showsParking) { ParkingSheet() }
         .onAppear {
             #if DEBUG
             if Demo.screen != nil { return }
@@ -93,7 +126,7 @@ extension AppTab {
     static var initial: AppTab {
         #if DEBUG
         switch Demo.screen {
-        case "ritten", "kaart", "toevoegen", "splitsen", "sluitcontrole", "nakijken": return .log
+        case "ritten", "kaart", "toevoegen", "splitsen", "sluitcontrole", "nakijken", "zoeken", "reizen", "reis", "rapport": return .log
         case "statistiek": return .stats
         case "tanken", "getankt": return .fuel
         case "garage", "onderhoud", "kosten", "handschoenenkastje", "voertuig", "terugroepactie", "checklist": return .garage

@@ -24,6 +24,7 @@ struct OdometerCheckScreen: View {
                 ContentUnavailableView("Alles sluit aan", systemImage: "checkmark.circle", description: Text("Je kilometerstanden kloppen met elkaar."))
             }
         }
+        .nightBackground()
         .navigationTitle("Sluitcontrole")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: controller.trips, initial: true) { issues = OdometerCheck.issues(trips: controller.trips) }

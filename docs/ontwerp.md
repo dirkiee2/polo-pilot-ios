@@ -32,7 +32,7 @@ Zie bijvoorbeeld [MyToyota](https://www.toyota.co.uk/owners/connectivity/my-toyo
 - **Echt verbruik** loopt van volle tank tot volle tank, met kilometerstand. Ontbreekt er iets, dan blijft het onbekend.
 - **Statistiek:** een rit telt mee in de periode waarin hij begon.
 - **Niet overgenomen:** een rijstijlscore. Remmen en optrekken zijn uit GPS alleen niet betrouwbaar af te leiden.
-- **Belastingdienst:** bij zakelijke ritten horen ook een afwijkende route en privé-omwegkilometers. Die staan in de notitie
+- **Belastingdienst:** bij zakelijke ritten horen ook een afwijkende route en privé-omrijkilometers. Die hebben een eigen veld in de rit
   ([eisen](https://www.belastingdienst.nl/wps/wcm/connect/nl/auto-van-de-werkgever/content/hoe-houd-ik-een-sluitende-rittenregistratie-bij)).
 
 ## Beginscherm Auto
@@ -119,10 +119,53 @@ Zonder CarPlay-toestemming van Apple is er geen andere manier om het verbinden t
 - **Tegels** tonen de stand in kleur en tekst: Goed, Binnenkort (APK 60 dagen, beurt 30 dagen of 1500 km) of Te laat.
 - **Papieren** (polis en documenten) zitten achter Face ID of de toegangscode en gaan weer op slot als de app naar de achtergrond gaat.
 
+## Widgets en knoppen
+- **Twee widgets:** *Rit* (klein, ook in CarPlay, altijd donker) en *Auto* (middel, groot en toegangsscherm).
+- **Gegevens** gaan via dezelfde stand in de App Group. De cijfers van de auto en het thema zijn optionele velden.
+  Ze worden bijgewerkt bij een wijziging van ritten, tankbeurten, auto of thema, en tijdens een rit mee met de rit.
+- **Privacy:** geen kenteken, adressen of naam van je stop. Ook niet op het toegangsscherm.
+- **Bedieningspaneel:** *Start rit*, *Getankt* en *Parkeerplek* openen de app. *Start rit* doet daarna hetzelfde als de opdracht,
+  dus zo'n rit kijk je nog na.
+
+## Thema
+- **Donker** is de standaard, licht en systeem kies je bij Instellingen. CarPlay, Live Activity en de widget *Rit* blijven donker.
+- **Kleuren** staan in `Shared/Theme.swift` en halen als tekst minstens 4,5:1.
+- **De auto** staat in licht op een donker podium, omdat het hologram licht bijmengt en op wit wegvalt.
+
+## Snelheid
+Gemeten met `PerformanceTests` (1000 ritten, 60 tankbeurten, een route van 500 punten), gemiddelde van tien keer,
+op een Linux-machine met 4 kernen. Een iPhone is niet gemeten.
+
+| Berekening | Debug | Release |
+|---|---|---|
+| Beginscherm, één opbouw | 3,5 ms | 0,3 ms |
+| Statistiek, maand of jaar | 0,8 ms | 0,2 ms |
+| Statistiek, alles | 5,7 ms | 2,8 ms |
+| Rittenlijst, maanden en jaartotalen | 6,6 ms | 3,4 ms |
+| Sluitcontrole (alleen na een wijziging) | 0,6 ms | 0,1 ms |
+| Route lezen (buiten het hoofdscherm) | 2,5 ms | 1,1 ms |
+
+Alles blijft ruim onder 16 ms, dus er wordt geen uitkomst bewaard. Ritdata wordt nergens per opbouw van schijf gelezen.
+Alleen de minikaarten tekenden de volledige route. Ze tekenen nu een vereenvoudigde lijn (Douglas-Peucker,
+hier 49 van 500 punten). De grote kaart houdt alle punten.
+
+## Zoeken, reizen en rapport
+- **Zoeken** kijkt in adressen, namen van vaste plekken, notitie en afwijkende route. Hoofdletters en accenten tellen niet mee.
+  Met een filter aan volgen de totalen de lijst; de CSV-knop bij Ritten geeft altijd alle ritten.
+- **Reizen** staan in `reizen.json` met de id's van de ritten. Een id wordt bij samenvoegen en splitsen alleen toegevoegd, nooit weggehaald.
+  Een id zonder rit doet niets en werkt weer als de rit uit een back-up terugkomt.
+  Tankbeurten en tol, vignet en parkeren in de periode horen er vanzelf bij; bewaard wordt alleen wat je aan- of uitzet.
+- **Hoogte** is een optioneel zesde veld per routepunt, alleen bij een geldige verticale nauwkeurigheid. Stijgmeters tellen pas vanaf
+  10 meter verschil en heten altijd geschat.
+- **Zakelijke kilometers** zijn de ritafstand min de privé omgereden kilometers, ook in de statistiek.
+- **Rapport:** PDF (A4 liggend) en CSV. Merk en type komen van de RDW of vul je zelf in. Wat ontbreekt staat als *onbekend*
+  en wordt vooraf gemeld. De app keurt niets goed; jij blijft verantwoordelijk.
+- **Tarief** voor zakelijk in eigen auto staat bij de auto en is standaard leeg. € 0,25 is het onbelaste maximum in 2026.
+
 ## Privacy
 - Het kenteken staat alleen op de iPhone en gaat alleen naar de RDW op verzoek, of maandelijks als je dat zelf aanzet. Het hoort niet in deze repo.
 - De route staat alleen op de iPhone, is uit te zetten en verdwijnt samen met de rit.
-- Een back-up is één JSON-bestand met ritten, routes, tankbeurten, vaste plekken, auto, kenteken, foto en garage met documenten, zonder de lopende rit. Jij kiest waar het blijft.
+- Een back-up is één JSON-bestand met ritten, routes, reizen, tankbeurten, vaste plekken, auto, kenteken, foto en garage met documenten, zonder de lopende rit. Jij kiest waar het blijft.
 - Bij het noteren van een tankbeurt zoekt Apple Kaarten het tankstation waar je staat.
 - Adressen worden opgezocht via Apple. Tankprijzen worden alleen op verzoek opgehaald, met een afgerond zoekpunt.
 - Kenteken, sleutels en certificaten horen niet in deze openbare repo.

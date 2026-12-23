@@ -30,10 +30,12 @@ struct RouteMap: View {
     let route: Route
     let refuels: [Refuel]
     var isInteractive = true
+    /// Op een minikaart volstaat de vereenvoudigde lijn. Markeringen rekenen met de volledige route.
+    @State private var simplified: [[RoutePoint]] = []
 
     var body: some View {
         Map(initialPosition: .automatic, interactionModes: isInteractive ? .all : []) {
-            ForEach(Array(route.segments.enumerated()), id: \.offset) { _, segment in
+            ForEach(Array((isInteractive ? route.segments : simplified).enumerated()), id: \.offset) { _, segment in
                 MapPolyline(coordinates: segment.map(\.coordinate)).stroke(Color.pilot, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
             }
             if let start = Self.start(of: trip, route) { Marker("Vertrek", systemImage: "house.fill", coordinate: start).tint(.green) }
@@ -50,6 +52,11 @@ struct RouteMap: View {
             if let end = Self.end(of: trip, route) { Marker("Aankomst", systemImage: "flag.checkered", coordinate: end).tint(.red) }
         }
         .mapStyle(.standard(pointsOfInterest: .excludingAll))
+        .task(id: route.points.last?.time) {
+            guard !isInteractive else { return }
+            let route = route
+            simplified = await Task.detached { route.simplifiedSegments() }.value
+        }
     }
 
     static func start(of trip: Trip, _ route: Route) -> CLLocationCoordinate2D? { trip.start?.coordinate ?? route.points.first?.coordinate }

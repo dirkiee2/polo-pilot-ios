@@ -1,4 +1,5 @@
 import Foundation
+import PDFKit
 import PoloCore
 import SwiftUI
 import Testing
@@ -211,7 +212,7 @@ private func settings() -> Settings { Settings(defaults: UserDefaults(suiteName:
     }
 
     /// Een afgeronde rit van een half uur met elke minuut een routepunt.
-    private func drivenTrip(startingAt start: Date, latitude: Double, in store: TripStore) throws -> Trip {
+    fileprivate func drivenTrip(startingAt start: Date, latitude: Double, in store: TripStore) throws -> Trip {
         var trip = Trip(startedAt: start)
         trip.endedAt = start.addingTimeInterval(1800)
         trip.gpsMeters = 30_000
@@ -305,10 +306,10 @@ private func settings() -> Settings { Settings(defaults: UserDefaults(suiteName:
         let board = VStack(alignment: .leading, spacing: 12) {
             ForEach(states, id: \.self) { state in
                 HStack(spacing: 12) {
-                    CompactTripView(status: state).frame(width: 260, height: 84).background(Color.night, in: .rect(cornerRadius: 18))
+                    CompactTripView(status: state).frame(width: 260, height: 84).background(Color.nightDark, in: .rect(cornerRadius: 18))
                     TripWidgetView(snapshot: WidgetSnapshot(status: state)).padding(14).frame(width: 158, height: 158)
-                        .background(Color.night, in: .rect(cornerRadius: 24))
-                    LockScreenTripView(status: state).frame(width: 370).background(Color.night, in: .rect(cornerRadius: 24))
+                        .background(Color.nightDark, in: .rect(cornerRadius: 24))
+                    LockScreenTripView(status: state).frame(width: 370).background(Color.nightDark, in: .rect(cornerRadius: 24))
                 }
             }
         }
@@ -318,10 +319,83 @@ private func settings() -> Settings { Settings(defaults: UserDefaults(suiteName:
         let data = try #require(renderer.uiImage?.pngData())
         Attachment.record(data, named: "polo-pilot-carplay.png")
     }
+
+    /// Ook zonder gegevens moet elke weergave van de auto-widget iets tonen.
+    @Test(arguments: [ColorScheme.dark, .light]) func autoWidgetZonderGegevens(scheme: ColorScheme) throws {
+        let empty = WidgetSnapshot(), now = Date()
+        let board = VStack(spacing: 12) {
+            CarMediumView(snapshot: empty, now: now).padding(16).frame(width: 338, height: 158)
+            CarLargeView(snapshot: empty, now: now).padding(16).frame(width: 338, height: 354)
+            CarCircularView(snapshot: empty).frame(width: 72, height: 72)
+            CarRectangularView(snapshot: empty, now: now).frame(width: 160, height: 72)
+            CarInlineView(snapshot: empty)
+        }
+        .padding().background(Color.night).environment(\.colorScheme, scheme)
+        let renderer = ImageRenderer(content: board)
+        renderer.scale = 2
+        let data = try #require(renderer.uiImage?.pngData())
+        Attachment.record(data, named: "polo-pilot-widgets-leeg-\(scheme == .dark ? "donker" : "licht").png")
+    }
+}
+
+@MainActor
+@Suite struct ThemaTests {
+    @Test func themaIsStandaardDonkerEnBlijftBewaard() {
+        let defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let first = Settings(defaults: defaults)
+        #expect(first.theme == .dark)
+        #expect(first.theme.colorScheme == .dark)
+        first.theme = .light
+        #expect(Settings(defaults: defaults).theme == .light)
+        first.theme = .system
+        #expect(Settings(defaults: defaults).theme.colorScheme == nil)
+        defaults.set("paars", forKey: "theme")
+        #expect(Settings(defaults: defaults).theme == .dark)
+    }
+}
+
+@MainActor
+@Suite struct WidgetGegevensTests {
+    @Test func oudeStandBlijftLeesbaar() throws {
+        let old = Data(#"{"last":{"km":42,"endedAt":0}}"#.utf8)
+        let snapshot = try JSONDecoder().decode(WidgetSnapshot.self, from: old)
+        #expect(snapshot.last?.km == 42)
+        #expect(snapshot.car == nil)
+        #expect(snapshot.theme == nil)
+    }
 }
 
 /// Bij `RitTests`, omdat elke nieuwe controller de pauzeknop van de widget overneemt.
 extension RitTests {
+    @Test func widgetKrijgtAutogegevensZonderKentekenOfAdres() throws {
+        let controller = TripController(store: temporaryStore(), settings: settings())
+        var car = Car()
+        car.plate = "PO-LO-26"
+        controller.save(car)
+        controller.start(TripStart(odometer: 48_000))
+        controller.finish(odometer: 48_100, consumption: nil, price: nil)
+        controller.settings.theme = .light
+        let snapshot = controller.widgetSnapshot(WidgetSnapshot())
+        #expect(snapshot.car?.odometer == 48_100)
+        #expect(snapshot.car?.monthKm == 100)
+        #expect(snapshot.car?.rangeKm == nil)
+        #expect(snapshot.theme == "light")
+        let text = String(decoding: try JSONEncoder().encode(snapshot), as: UTF8.self)
+        #expect(!text.contains("PO-LO"))
+    }
+
+    @Test func knoppenInHetBedieningspaneelOpenenHetJuisteScherm() async throws {
+        let controller = TripController(store: temporaryStore(), settings: settings())
+        _ = try await RefuelControlIntent().perform()
+        #expect(controller.showsRefuel)
+        _ = try await ParkingControlIntent().perform()
+        #expect(controller.showsParking)
+        _ = try await StartTripControlIntent().perform()
+        #expect(controller.active != nil)
+        #expect(controller.showsTrip)
+        controller.discard()
+    }
+
     /// Een controller met een afgeronde rit met route en een tankbeurt.
     private func filled(in store: TripStore = temporaryStore()) -> TripController {
         let controller = TripController(store: store, settings: settings())
@@ -759,5 +833,68 @@ private func rdw(apk: String, failing: String? = nil) -> @Sendable (URL) async t
         app.start(TripStart())
         app.finish(odometer: nil, consumption: nil, price: nil)
         #expect(app.parking.current == nil)
+    }
+}
+
+extension RitTests {
+    @Test func reizenBlijvenBewaardEnKomenTerugUitDeBackup() async throws {
+        let source = TripController(store: temporaryStore(), settings: settings())
+        var journey = Journey(name: "Wintersport", tripIDs: [UUID()])
+        #expect(source.save(journey))
+        journey.name = "Skivakantie"
+        #expect(source.save(journey))
+        #expect(TripController(store: source.garage.store, settings: settings()).journeys == [journey])
+        let file = try await source.backupFile()
+
+        let store = temporaryStore()
+        let target = TripController(store: store, settings: settings())
+        let (backup, plan) = try await target.inspect(backup: file)
+        #expect(plan.newJourneys == 1)
+        #expect(target.apply(backup))
+        #expect(TripController(store: store, settings: settings()).journeys == [journey])
+        let (_, again) = try await target.inspect(backup: file)
+        #expect(again.newJourneys == 0)
+
+        target.delete(journey)
+        #expect(TripController(store: store, settings: settings()).journeys.isEmpty)
+    }
+
+    @Test func samenvoegenEnSplitsenHoudenDeRitInDeReis() async throws {
+        let store = temporaryStore()
+        let controller = TripController(store: store, settings: settings())
+        let start = Date(timeIntervalSince1970: 1_780_000_000)
+        let first = try drivenTrip(startingAt: start, latitude: 50, in: store)
+        let second = try drivenTrip(startingAt: start.addingTimeInterval(3600), latitude: 50.27, in: store)
+        controller.add(first)
+        controller.add(second)
+        // Alleen de tweede rit zit in de reis: na samenvoegen hoort de samengevoegde rit erbij.
+        controller.save(Journey(name: "Wintersport", tripIDs: [second.id]))
+        #expect(await controller.merge(first, second))
+        #expect(controller.journeys[0].trips(in: controller.trips).map(\.id) == [first.id])
+
+        let merged = try #require(controller.trips.first)
+        #expect(await controller.split(merged, at: start.addingTimeInterval(900)))
+        let reloaded = TripController(store: store, settings: settings())
+        #expect(reloaded.trips.count == 2)
+        #expect(reloaded.journeys[0].trips(in: reloaded.trips).count == 2)
+    }
+
+    @Test func rapportVanZestigRittenGeeftEenPDFVanMeerdereBladzijden() throws {
+        let start = Date(timeIntervalSince1970: 1_780_000_000)
+        let trips = (0..<60).map { number in
+            var trip = Trip(purpose: .business, startedAt: start.addingTimeInterval(Double(number) * 86_400), startOdometer: 1000 + number * 30)
+            trip.endedAt = trip.startedAt.addingTimeInterval(1800)
+            trip.endOdometer = 1030 + number * 30
+            trip.start = Place(latitude: 0, longitude: 0, address: "Voorbeeldstraat 1, Utrecht")
+            trip.end = Place(latitude: 0, longitude: 0, address: "Kantoorweg 10, Amersfoort")
+            return trip
+        }
+        let report = TaxReport(trips: trips, vehicle: TaxReport.Vehicle(brand: "Voorbeeld", model: "Model", plate: "PO-LO-26"),
+                               interval: DateInterval(start: start, duration: 90 * 86_400))
+        let files = try ReportPDF.files(for: report)
+        let document = try #require(PDFDocument(url: files.pdf))
+        #expect(document.pageCount > 1)
+        #expect(document.string?.contains("PO-LO-26") == true)
+        #expect(try String(contentsOf: files.csv, encoding: .utf8).contains("Kantoorweg 10"))
     }
 }

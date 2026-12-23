@@ -51,7 +51,7 @@ struct RefuelSheet: View {
                 }
                 Section {
                     TextField("Tankstation", text: $station)
-                    if let address = place?.address { Text(address).font(.subheadline).foregroundStyle(.secondary) }
+                    if let address = place?.address { Text(address).font(.subheadline).foregroundStyle(Color.muted) }
                     DatePicker("Moment", selection: $date, in: ...Date())
                 }
                 if controller.refuels.contains(where: { $0.id != original?.id }) {
@@ -132,9 +132,9 @@ struct RefuelRow: View {
                 if let total = refuel.total { Text(Dutch.euro(total)).font(.headline).monospacedDigit() }
             }
             if !refuel.station.isEmpty { Text(refuel.station).font(.subheadline) }
-            Text(details).font(.subheadline).foregroundStyle(.white.opacity(0.75))
+            Text(details).font(.subheadline).foregroundStyle(Color.muted)
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(Color.primary)
         .accessibilityElement(children: .combine)
     }
 
@@ -160,6 +160,7 @@ struct RefuelLog: View {
         .overlay {
             if controller.refuels.isEmpty { ContentUnavailableView("Nog geen tankbeurten", systemImage: "fuelpump") }
         }
+        .nightBackground()
         .navigationTitle("Tankbeurten")
         .toolbar {
             if !controller.refuels.isEmpty {

@@ -33,6 +33,11 @@ struct TripStore {
     func loadPlaces() throws -> [KnownPlace] { try load([KnownPlace].self, from: placesFile) ?? [] }
     func save(places: [KnownPlace]) throws { try write(places, to: placesFile) }
 
+    private var journeysFile: URL { folder.appending(path: "reizen.json") }
+
+    func loadJourneys() throws -> [Journey] { try load([Journey].self, from: journeysFile) ?? [] }
+    func save(journeys: [Journey]) throws { try write(journeys, to: journeysFile) }
+
     private var carFile: URL { folder.appending(path: "auto.json") }
     private var photoFile: URL { folder.appending(path: "auto.png") }
 
@@ -76,7 +81,8 @@ struct TripStore {
 
     /// Leest de routes en de foto erbij. Lukt dat lezen niet, dan is er geen halve back-up maar een fout.
     func backup(trips: [Trip], refuels: [Refuel], car: Car?, places: [KnownPlace] = [],
-                garage: GarageData = GarageData(), cached: [String: Data] = [:], at date: Date) throws -> Backup {
+                garage: GarageData = GarageData(), cached: [String: Data] = [:], journeys: [Journey] = [],
+                at date: Date) throws -> Backup {
         var routes: [String: String] = [:]
         for trip in trips {
             let file = routeFile(trip.id)
@@ -96,7 +102,8 @@ struct TripStore {
             }
         }
         return Backup(createdAt: date, trips: trips, refuels: refuels, car: car, routes: routes, photo: photo, places: places,
-                      garage: garage.isEmpty ? nil : garage, documents: documents.isEmpty ? nil : documents)
+                      garage: garage.isEmpty ? nil : garage, documents: documents.isEmpty ? nil : documents,
+                      journeys: journeys.isEmpty ? nil : journeys)
     }
 
     /// Volgorde: eerst alles wat bij een rit hoort, als laatste de ritten zelf.
@@ -111,6 +118,7 @@ struct TripStore {
         try save(refuels: restore.refuels)
         try save(car: restore.car)
         try save(places: restore.places)
+        try save(journeys: restore.journeys)
         try save(trips: restore.trips)
     }
 

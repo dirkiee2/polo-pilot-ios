@@ -64,6 +64,7 @@ private struct StartTripView: View {
             }
             if let last = controller.trips.first, let spot = last.end, spot.coordinate != nil { ParkedCar(spot: spot, since: last.endedAt) }
         }
+        .nightBackground()
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Polo Pilot")
         .onAppear {
@@ -97,8 +98,8 @@ private struct ParkedCar: View {
                 Label {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Loop naar de auto").font(.headline)
-                        Text(PlaceRules.label(spot, in: controller.places) ?? "Laatste plek volgens GPS").font(.subheadline).foregroundStyle(.white.opacity(0.75))
-                        if let since { Text("Sinds \(Dutch.day(since)), \(Dutch.clock(since))").font(.caption).foregroundStyle(.white.opacity(0.75)) }
+                        Text(PlaceRules.label(spot, in: controller.places) ?? "Laatste plek volgens GPS").font(.subheadline).foregroundStyle(Color.muted)
+                        if let since { Text("Sinds \(Dutch.day(since)), \(Dutch.clock(since))").font(.caption).foregroundStyle(Color.muted) }
                     }
                 } icon: {
                     Image(systemName: "parkingsign.circle.fill")
@@ -202,7 +203,7 @@ private struct ActiveTripView: View {
             Label(title, systemImage: symbol)
                 .font(.headline)
                 .frame(maxWidth: .infinity, minHeight: 50)
-                .background(Color.white.opacity(0.08), in: .rect(cornerRadius: 20))
+                .background(Color.card, in: .rect(cornerRadius: 20))
                 .contentShape(.rect)
         }
     }
@@ -211,7 +212,7 @@ private struct ActiveTripView: View {
         VStack(alignment: .leading, spacing: 8) {
             Image(systemName: status.symbol).font(.largeTitle).foregroundStyle(status.accent).accessibilityHidden(true)
             Text(status.headline()).font(.largeTitle.bold()).minimumScaleFactor(0.7)
-            Text(subline(status)).font(.title3).foregroundStyle(.white.opacity(0.85))
+            Text(subline(status)).font(.title3).foregroundStyle(Color.muted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(20)
@@ -261,16 +262,16 @@ struct Tile: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.white.opacity(0.8))
+            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(Color.muted)
             Text(value).font(.title.bold()).monospacedDigit().contentTransition(.numericText())
-            Text(caption).font(.caption).foregroundStyle(.white.opacity(0.75))
+            Text(caption).font(.caption).foregroundStyle(Color.muted)
             if let status { StatusLabel(status: status) }
         }
         .lineLimit(1)
         .minimumScaleFactor(0.6)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
-        .background(Color.white.opacity(0.08), in: .rect(cornerRadius: 20))
+        .background(Color.card, in: .rect(cornerRadius: 20))
         .accessibilityElement(children: .combine)
     }
 }
@@ -292,7 +293,7 @@ private struct LocationWarning: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
-        .background(Color.white.opacity(0.08), in: .rect(cornerRadius: 20))
+        .background(Color.card, in: .rect(cornerRadius: 20))
     }
 }
 
@@ -447,7 +448,7 @@ struct NumberField: View {
                     .multilineTextAlignment(.trailing)
                     .monospacedDigit()
                     .accessibilityLabel("\(title) in \(unit)")
-                Text(unit).foregroundStyle(.secondary).accessibilityHidden(true)
+                Text(unit).foregroundStyle(Color.muted).accessibilityHidden(true)
             }
         } label: {
             Text(title)

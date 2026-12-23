@@ -65,7 +65,7 @@ public struct Statistics: Equatable, Sendable {
             let distance = trip.distanceKm
             tripCount += 1
             km += distance
-            if trip.purpose == .business { businessKm += distance }
+            businessKm += trip.businessKm
             if let end = trip.endedAt { drivingSeconds += trip.drivingSeconds(at: end) }
             longestKm = max(longestKm, distance)
             let start = calendar.dateInterval(of: step, for: trip.startedAt)?.start ?? trip.startedAt

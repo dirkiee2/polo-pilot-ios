@@ -67,7 +67,7 @@ struct GarageScreen: View {
                 Task { isDenied = !(await controller.setGarageReminders(on)) }
             }))
             Text(isDenied ? "Meldingen staan uit. Zet ze aan in Instellingen op je iPhone, bij Polo Pilot." : "Een melding om 10:00, ruim op tijd.")
-                .font(.caption).foregroundStyle(isDenied ? Color.warning : .white.opacity(0.75))
+                .font(.caption).foregroundStyle(isDenied ? Color.warning : Color.muted)
         }
         .card()
     }
@@ -88,13 +88,13 @@ private struct GarageRow: View {
             Image(systemName: symbol).font(.title2).foregroundStyle(Color.pilot).frame(width: 34).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.headline)
-                Text(subtitle).font(.subheadline).foregroundStyle(.white.opacity(0.8))
+                Text(subtitle).font(.subheadline).foregroundStyle(Color.muted)
             }
             .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.white.opacity(0.5)).accessibilityHidden(true)
+            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Color.primary.opacity(0.5)).accessibilityHidden(true)
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(Color.primary)
         .card()
         .accessibilityElement(children: .combine)
     }

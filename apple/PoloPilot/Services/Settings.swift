@@ -24,6 +24,7 @@ final class Settings {
     /// Voor welke kilometerstand en wanneer de onderhoudsmelding is gepland, zodat hij maar één keer komt.
     var kmReminderTarget: Int? { didSet { defaults.set(kmReminderTarget, forKey: "kmReminderTarget") } }
     var kmReminderDate: Date? { didSet { defaults.set(kmReminderDate, forKey: "kmReminderDate") } }
+    var theme: AppTheme { didSet { defaults.set(theme.rawValue, forKey: "theme") } }
     var tankerkoenigKey: String { didSet { Keychain.save(tankerkoenigKey) } }
 
     init(defaults: UserDefaults = .standard) {
@@ -42,6 +43,7 @@ final class Settings {
         garageReminders = defaults.bool(forKey: "garageReminders")
         kmReminderTarget = defaults.object(forKey: "kmReminderTarget") as? Int
         kmReminderDate = defaults.object(forKey: "kmReminderDate") as? Date
+        theme = defaults.string(forKey: "theme").flatMap(AppTheme.init) ?? .dark
         tankerkoenigKey = Keychain.load() ?? ""
     }
 

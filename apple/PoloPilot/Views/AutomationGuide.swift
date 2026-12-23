@@ -20,6 +20,7 @@ struct AutomationGuide: View {
             checkSection
             detectionSection
         }
+        .nightBackground()
         .navigationTitle("Ritten vanzelf")
         .navigationBarTitleDisplayMode(.inline)
     }

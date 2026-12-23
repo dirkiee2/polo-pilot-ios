@@ -72,15 +72,16 @@ Ook melden gebruikers dat CarPlay-automatiseringen sinds iOS 26 soms niet afgaan
 **Klaar als:** de eerstvolgende APK, beurt en maandkosten kloppen met je papieren.
 
 ## Fase 4: ritten en uitstraling
-- [ ] **Zoeken en filteren** op soort, periode, plaats en reis.
-- [ ] **Reizen:** bundel ritten en tankbeurten, zoals *Wintersport*, met totaalkaart, kosten en hoogteprofiel.
-- [ ] **Belastingrapport:** PDF en CSV met alle velden die de Belastingdienst vraagt, waaronder omrijkilometers en afwijkende route.
-- [ ] **Zakelijk in eigen auto:** jaarbedrag met een tarief dat je zelf instelt. In 2026 is dat maximaal € 0,25 per kilometer.
-- [ ] **Widgets en knoppen:** middelgroot en groot, toegangsscherm en Bedieningspaneel.
-- [ ] **Eén stijl:** de kaarten van het beginscherm ook in Rit, Ritten, Tanken en Instellingen.
-- [ ] **Thema:** donker, licht of systeem. De Polo krijgt een eigen versie voor een lichte achtergrond.
+- [x] **Zoeken en filteren** op soort, periode, plaats en reis.
+- [x] **Reizen:** bundel ritten en tankbeurten, zoals *Wintersport*, met totaalkaart, kosten en hoogteprofiel.
+- [x] **Belastingrapport:** PDF en CSV met alle velden die de Belastingdienst vraagt, waaronder omrijkilometers en afwijkende route.
+- [x] **Zakelijk in eigen auto:** jaarbedrag met een tarief dat je zelf instelt. In 2026 is dat maximaal € 0,25 per kilometer.
+- [x] **Widgets en knoppen:** middelgroot en groot, toegangsscherm en Bedieningspaneel.
+- [x] **Eén stijl:** de kaarten van het beginscherm ook in Rit, Ritten, Tanken en Instellingen.
+  Rit, Ritten, Tanken, Instellingen en Garage hebben dezelfde achtergrond.
+- [x] **Thema:** donker, licht of systeem. De Polo krijgt een eigen versie voor een lichte achtergrond.
 - [x] **Kleur met tekst** op onderhoudstegels, die doorklikken naar het detail.
-- [ ] **Snelheid:** vereenvoudigde lijn op minikaarten en bewaarde uitkomsten van zware berekeningen. Eerst meten met een jaar aan ritten.
+- [x] **Snelheid:** vereenvoudigde lijn op minikaarten. Gemeten met een jaar aan ritten: geen berekening is zo zwaar dat de uitkomst bewaard moet worden.
 
 **Klaar als:** een jaar testdata soepel scrolt en het rapport alle verplichte velden bevat.
 
@@ -145,4 +146,4 @@ Drie proeven bepalen wat hiervan doorgaat.
 - Meldingen over iOS 26: [Apple Community](https://discussions.apple.com/thread/256180192)
 - Autodata: [portaal](https://eu-data-act.vwgroup-datahub.com/de/en/eu-data-act.html), [ervaringen en velden](https://github.com/mikrohard/CarConnectivity-connector-vw-eu-data-act)
 - RDW: [brandstof](https://opendata.rdw.nl/resource/8ys7-d773.json), [status terugroepactie](https://opendata.rdw.nl/resource/t49b-isb7.json), [uitleg terugroepactie](https://opendata.rdw.nl/resource/j9yg-7rg9.json)
-- Overheid: [rittenregistratie](https://www.belastingdienst.nl/wps/wcm/connect/nl/auto-van-de-werkgever/content/hoe-houd-ik-een-sluitende-rittenregistratie-bij), [kilometervergoeding](https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/berichten/nieuws/verhoging-onbelaste-kilometervergoeding-hoe-verwerkt-u-dit-in-de-loonaangifte), [ACM over brandstofprijzen](https://www.acm.nl/en/node/29818)
+- Overheid: [rittenregistratie](https://www.belastingdienst.nl/wps/wcm/connect/nl/auto-van-de-werkgever/content/hoe-houd-ik-een-sluitende-rittenregistratie-bij), [kilometervergoeding 2026](https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/prive/auto_en_vervoer/u_reist_naar_uw_werk/eigen_vervoer/u_reist_met_eigen_vervoer_naar_uw_werk), [verwerking in de loonaangifte](https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/berichten/nieuws/verhoging-onbelaste-kilometervergoeding-hoe-verwerkt-u-dit-in-de-loonaangifte), [ACM over brandstofprijzen](https://www.acm.nl/en/node/29818)

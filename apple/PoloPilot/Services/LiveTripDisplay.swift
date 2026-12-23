@@ -16,6 +16,8 @@ final class LiveTripDisplay {
     private var lastUpdate = Date.distantPast
     private var lastWidgetSignature = ""
     private var lastWidgetReload = Date.distantPast
+    /// Vult de autogegevens en het thema aan, die niets met de rit zelf te maken hebben.
+    var completeWidget: @MainActor (WidgetSnapshot) -> WidgetSnapshot = { $0 }
 
     init(announcer: Announcer, logbook: Logbook) {
         self.announcer = announcer
@@ -67,15 +69,23 @@ final class LiveTripDisplay {
     /// Wacht tot alle opdrachten klaar zijn. Een knop in CarPlay mag de app pas daarna laten slapen.
     func settle() async { await queue?.value }
 
+    /// Na een wijziging buiten de rit om, zoals een tankbeurt of het thema.
+    func refreshWidget(_ snapshot: WidgetSnapshot) {
+        let new = completeWidget(snapshot)
+        guard new != SharedStore.load() else { return }
+        SharedStore.save(new)
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
     private func saveWidget(_ snapshot: WidgetSnapshot, signature: String, force: Bool) {
-        SharedStore.save(snapshot)
+        SharedStore.save(completeWidget(snapshot))
         let now = Date()
         // iOS beperkt het aantal verversingen per dag. De Live Activity is de snelle weergave.
         guard force || (signature != lastWidgetSignature && now.timeIntervalSince(lastWidgetReload) >= 5 * 60)
                 || now.timeIntervalSince(lastWidgetReload) >= 15 * 60 else { return }
         lastWidgetSignature = signature
         lastWidgetReload = now
-        WidgetCenter.shared.reloadTimelines(ofKind: SharedStore.widgetKind)
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     private func enqueue(_ work: @escaping @MainActor () async -> Void) {

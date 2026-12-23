@@ -17,19 +17,19 @@ struct ParkingCard: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(title(at: context.date)).font(.headline)
                         if let detail = [parking.spotText, parking.timeLeftText(at: context.date)].compactMap({ $0 }).joinedIfAny {
-                            Text(detail).font(.subheadline).foregroundStyle(.white.opacity(0.8))
+                            Text(detail).font(.subheadline).foregroundStyle(Color.muted)
                         }
                     }
                     .padding(16)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.white.opacity(0.08))
+            .background(Color.card)
             .clipShape(.rect(cornerRadius: 20))
             .contentShape(.rect(cornerRadius: 20))
         }
         .buttonStyle(.plain)
-        .foregroundStyle(.white)
+        .foregroundStyle(Color.primary)
     }
 
     private func title(at now: Date) -> String {

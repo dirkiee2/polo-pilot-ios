@@ -8,13 +8,16 @@ public struct GeoSample: Codable, Equatable, Sendable {
     public var accuracy: Double
     /// Meter per seconde, of `nil` als de telefoon de snelheid niet kent.
     public var speed: Double?
+    /// Meter boven zeeniveau, of `nil` als de hoogtemeting ongeldig is.
+    public var altitude: Double?
 
-    public init(time: Date, latitude: Double, longitude: Double, accuracy: Double, speed: Double?) {
+    public init(time: Date, latitude: Double, longitude: Double, accuracy: Double, speed: Double?, altitude: Double? = nil) {
         self.time = time
         self.latitude = latitude
         self.longitude = longitude
         self.accuracy = accuracy
         self.speed = speed
+        self.altitude = altitude
     }
 
     public func meters(to other: GeoSample) -> Double {
@@ -251,7 +254,7 @@ public struct ActiveTrip: Codable, Equatable, Sendable {
         let starts = afterGap || lastRouteTime == nil
         lastRouteTime = sample.time
         pendingRoute = (pendingRoute ?? []) + [RoutePoint(time: sample.time, latitude: sample.latitude, longitude: sample.longitude,
-                                                          speed: sample.speed, startsSegment: starts)]
+                                                          speed: sample.speed, startsSegment: starts, altitude: sample.altitude)]
     }
 
     /// Controleert de tijdgebonden meldingen. Mag zo vaak als nodig worden aangeroepen.

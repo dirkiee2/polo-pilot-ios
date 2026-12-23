@@ -38,6 +38,7 @@ struct CostsScreen: View {
             chart(chartInterval(interval), now)
             expenses
         }
+        .nightBackground()
         .navigationTitle("Kosten")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { Button("Voeg een uitgave toe", systemImage: "plus") { editing = Editing() } }
@@ -119,7 +120,7 @@ struct CostsScreen: View {
         Section("Uitgaven") {
             if garage.data.expenses.isEmpty {
                 Text("Voeg vaste lasten, tol of een vignet toe met de plusknop. Tankbeurten en onderhoud tellen vanzelf mee.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.muted)
             }
             ForEach(garage.data.expenses) { expense in
                 Button { editing = Editing(expense: expense) } label: { ExpenseRow(expense: expense) }
@@ -130,7 +131,7 @@ struct CostsScreen: View {
 }
 
 private extension CostCategory {
-    // Uit elkaar te houden tegen een donkere achtergrond; de bedragen staan er ook als tekst.
+    // Uit elkaar te houden op donker en op wit; de bedragen staan er ook als tekst.
     var color: Color {
         switch self {
         case .fuel: Color(red: 0.224, green: 0.529, blue: 0.898)
@@ -153,9 +154,9 @@ private struct ExpenseRow: View {
                 Spacer()
                 Text(Dutch.euro(expense.amount)).font(.headline).monospacedDigit()
             }
-            Text(details).font(.subheadline).foregroundStyle(.secondary)
+            Text(details).font(.subheadline).foregroundStyle(Color.muted)
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(Color.primary)
         .accessibilityElement(children: .combine)
     }
 

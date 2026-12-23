@@ -9,6 +9,7 @@ struct CarView: View {
     let isDriving: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var colorScheme
     @State private var hasArrived = false
     @State private var lightsOn = false
     @State private var tilt = Tilt()
@@ -18,6 +19,8 @@ struct CarView: View {
     var body: some View {
         let picture = photo.map(Image.init(uiImage:)) ?? Image(.polo)
         let isShown = hasArrived || reduceMotion
+        // Het hologram mengt licht bij (`plusLighter`) en valt op wit weg. Daarom staat de auto in licht op een donker podium.
+        let onStage = colorScheme == .light
         VStack(spacing: 0) {
             car(picture)
                 .rotation3DEffect(.degrees(tilt.x * 10), axis: (x: 0, y: 1, z: 0), perspective: 0.4)
@@ -30,6 +33,15 @@ struct CarView: View {
                 .blur(radius: 1.5)
                 .offset(x: tilt.x * 6, y: -6)
         }
+        .padding(.horizontal, onStage ? 12 : 0)
+        .padding(.vertical, onStage ? 16 : 0)
+        .background {
+            if onStage {
+                RoundedRectangle(cornerRadius: 24)
+                    .fill(LinearGradient(colors: [Color(red: 0.11, green: 0.15, blue: 0.22), .nightDark], startPoint: .top, endPoint: .bottom))
+            }
+        }
+        .environment(\.colorScheme, .dark)
         .scaleEffect(isShown ? 1 : 0.86)
         .opacity(isShown ? 1 : 0)
         .onAppear {

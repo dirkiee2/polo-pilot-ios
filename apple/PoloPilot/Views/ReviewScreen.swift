@@ -12,7 +12,7 @@ struct ReviewScreen: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         Text(open.count == 1 ? "Nog 1 rit" : "Nog \(open.count) ritten")
-                            .font(.subheadline).foregroundStyle(.secondary)
+                            .font(.subheadline).foregroundStyle(Color.muted)
                         ReviewCard(trip: trip)
                         NavigationLink(value: LogRoute.trip(trip.id)) {
                             Label("Bekijk rit", systemImage: "map").frame(maxWidth: .infinity, minHeight: 44)
@@ -26,6 +26,7 @@ struct ReviewScreen: View {
                                        description: Text("Nieuwe automatische ritten verschijnen hier."))
             }
         }
+        .background(Color.night)
         .navigationTitle("Nakijken")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -50,11 +51,11 @@ struct ReviewScreen: View {
                 Text(purpose.label).font(.title3.bold())
                 if isSuggested { Label("Voorstel", systemImage: "sparkles").font(.caption) }
             }
-            .foregroundStyle(isSuggested ? Color.night : .white)
+            .foregroundStyle(isSuggested ? Color.night : Color.primary)
             .frame(maxWidth: .infinity, minHeight: 56)
         }
         .buttonStyle(.borderedProminent)
-        .tint(isSuggested ? Color.pilot : Color.white.opacity(0.15))
+        .tint(isSuggested ? Color.pilot : Color.primary.opacity(0.15))
     }
 }
 
@@ -79,7 +80,7 @@ private struct ReviewCard: View {
 
     private func place(_ title: String, _ place: Place?) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
+            Text(title).font(.caption).foregroundStyle(Color.muted)
             Text(PlaceRules.label(place, in: controller.places) ?? "Onbekend").font(.title3)
         }
     }
