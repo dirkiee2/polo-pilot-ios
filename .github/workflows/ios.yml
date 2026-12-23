@@ -55,7 +55,7 @@ jobs:
           xcrun simctl bootstatus "$ID" -b > /dev/null
       - name: Schermafdrukken en gesimuleerde rit
         if: matrix.taak == 'schermen'
-        timeout-minutes: 12
+        timeout-minutes: 18
         run: bash scripts/screenshots.sh build/Build/Products/Debug-iphonesimulator/PoloPilot.app "$SIM" shots
       - name: Tests
         if: matrix.taak == 'tests'
