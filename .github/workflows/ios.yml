@@ -37,26 +37,42 @@ jobs:
           print((p or d)[-1]["udid"])')
           echo "SIM=$ID" >> "$GITHUB_ENV"
           xcrun simctl boot "$ID" || true
+      - name: Bouwen
+        timeout-minutes: 15
+        run: |
+          xcodebuild build-for-testing -project apple/PoloPilot.xcodeproj -scheme PoloPilot -destination "id=$SIM" \
+            -derivedDataPath build > "$RUNNER_TEMP/build.log" 2>&1 || {
+              grep "error:" "$RUNNER_TEMP/build.log" | sort -u | head -60; tail -n 15 "$RUNNER_TEMP/build.log"; exit 1; }
+          grep -E "apple/.*warning:|Core/.*warning:" "$RUNNER_TEMP/build.log" | sort -u | head -30 || true
       - name: Tests
+        timeout-minutes: 10
         run: |
-          set -o pipefail
-          xcodebuild test -project apple/PoloPilot.xcodeproj -scheme PoloPilot -destination "id=$SIM" \
-            -derivedDataPath build -resultBundlePath "$RUNNER_TEMP/test.xcresult" > "$RUNNER_TEMP/test.log" 2>&1 || {
-              grep -E "error:|✘|recorded an issue|Fatal" "$RUNNER_TEMP/test.log" | sort -u | head -60; tail -n 25 "$RUNNER_TEMP/test.log"; exit 1; }
-          grep -E "Test run with|warning: .*swift" "$RUNNER_TEMP/test.log" | sort -u | head -30
           mkdir -p shots
+          xcodebuild test-without-building -project apple/PoloPilot.xcodeproj -scheme PoloPilot -destination "id=$SIM" \
+            -parallel-testing-enabled NO -derivedDataPath build -resultBundlePath "$RUNNER_TEMP/test.xcresult" > shots/test.log 2>&1
+          grep "Test run with" shots/test.log
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/test.xcresult" --output-path shots/tests
-      - name: Schermafdrukken
+      - name: Testlog bij een fout
+        if: failure() || cancelled()
+        run: grep -E "error:|✘|recorded an issue|Fatal" shots/test.log | sort -u | head -40; tail -n 40 shots/test.log
+      - name: Schermafdrukken en gesimuleerde rit
+        timeout-minutes: 10
         run: bash scripts/screenshots.sh build/Build/Products/Debug-iphonesimulator/PoloPilot.app "$SIM" shots
-      - name: Release bouwen voor iPhone
-        run: |
-          set -o pipefail
-          xcodebuild build -project apple/PoloPilot.xcodeproj -scheme PoloPilot -configuration Release \
-            -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/release.log" 2>&1 || {
-              grep "error:" "$RUNNER_TEMP/release.log" | sort -u | head -40; exit 1; }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: schermafdrukken
           path: shots
           retention-days: 14
+  release:
+    name: Releasebuild
+    runs-on: xcode-27
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/check-xcode.sh
+      - run: brew install xcodegen && cd apple && xcodegen generate
+      - run: |
+          xcodebuild build -project apple/PoloPilot.xcodeproj -scheme PoloPilot -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/release.log" 2>&1 || {
+              grep "error:" "$RUNNER_TEMP/release.log" | sort -u | head -40; exit 1; }
