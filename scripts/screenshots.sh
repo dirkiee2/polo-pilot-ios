@@ -23,7 +23,17 @@ wait_for_screen() { # <bestand> <maximaal aantal seconden> <proces-id>
     sleep 3
   done
 }
-start_app() { xcrun simctl launch "$DEVICE" "$ID" -demo "$1" | awk '{print $NF}'; }
+# Valt het startscherm van de simulator zelf uit, dan is de app nog niet eens geopend. Even wachten en opnieuw.
+# Een crash van de app geeft hier geen fout en valt dus gewoon op bij de controles erna.
+start_app() {
+  local answer
+  for attempt in 1 2 3 4; do
+    if answer=$(xcrun simctl launch "$DEVICE" "$ID" -demo "$1"); then awk '{print $NF}' <<<"$answer"; return; fi
+    echo "Openen lukt niet, poging $attempt" >&2
+    sleep 20
+  done
+  return 1
+}
 
 if [ "$TASK" = schermen ]; then
   LIMIT=240
