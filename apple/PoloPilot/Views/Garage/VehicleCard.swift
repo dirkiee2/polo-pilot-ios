@@ -12,7 +12,7 @@ struct VehicleCardScreen: View {
                 if let details {
                     VehicleDataSections(details: details)
                     Section {
-                        NavigationLink("Terugroepacties", value: GarageRoute.recalls)
+                        NavigationLink("Terugroepacties", value: CarRoute.recalls)
                     }
                 }
                 MonthlyCheckSection()

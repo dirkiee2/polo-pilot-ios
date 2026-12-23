@@ -3,8 +3,16 @@
 Vastgelegd op 23 december 2026. Het vervolg staat in het [fasenplan](plan.md).
 
 ## Doel
-Onderweg op het CarPlay-dashboard zien wanneer het tijd is voor een pauze en hoeveel bereik er naar schatting over is.
-Dezelfde rit wordt bewaard voor de rittenregistratie.
+Zien welke ritten je hebt gereden en zoveel mogelijk over de auto zien. Onderweg toont het CarPlay-dashboard
+wanneer het tijd is voor een pauze en hoeveel bereik er naar schatting over is.
+
+## Indeling
+- **Twee tabbladen:** *Auto* en *Ritten*. Statistiek is een onderdeel van Ritten.
+- **Lopende rit:** een venster over de app. Het opent na het starten, via een widget of knop en via de kaart bovenaan beide
+  tabbladen. Zonder rit sluit het en opent een widget-link gewoon Auto.
+- **Op reis:** een venster vanaf Auto met alles wat je bij een lange reis nodig hebt.
+- **Verborgen gegevens:** reizen, uitgaven en het vroegere handschoenenkastje zijn niet meer te zien, maar worden
+  gelezen, bewaard, samengevoegd en teruggezet zoals voorheen.
 
 ## Gekozen aanpak
 | Route | Keuze | Reden |
@@ -23,7 +31,7 @@ Dezelfde rit wordt bewaard voor de rittenregistratie.
 - **Vergeten af te ronden:** na 45 minuten stilstand volgt een vraag, na 4 uur stopt de GPS. De aankomsttijd is het moment van stilstaan.
 
 ## Terugkijken en tanken (vanaf 23 december 2026)
-Opzet afgekeken van autofabrikanten: ritten op een kaart met cijfers per rit, totalen per periode, brandstof en kosten, en de plek van de auto.
+Opzet afgekeken van autofabrikanten: ritten op een kaart met cijfers per rit, totalen per periode en brandstof.
 Zie bijvoorbeeld [MyToyota](https://www.toyota.co.uk/owners/connectivity/my-toyota-app/more-info).
 
 - **Route:** een punt per vier seconden, in een eigen bestand per rit. Dat groeit per regel, dus een crash kost hooguit de laatste seconden.
@@ -36,6 +44,8 @@ Zie bijvoorbeeld [MyToyota](https://www.toyota.co.uk/owners/connectivity/my-toyo
   ([eisen](https://www.belastingdienst.nl/wps/wcm/connect/nl/auto-van-de-werkgever/content/hoe-houd-ik-een-sluitende-rittenregistratie-bij)).
 
 ## Beginscherm Auto
+- **Volgorde:** naam en kenteken, kaart van de lopende rit, de auto, tank, vier knoppen, tegels, kilometers per maand,
+  laatste rit en de lijst *Meer over je auto*.
 - **De auto** is een bewerkte foto die met de iPhone mee kantelt. Een eigen foto wordt op de iPhone uitgeknipt.
 - **Bron:** [Volkswagen Polo VI (2021)](https://commons.wikimedia.org/wiki/File:Volkswagen_Polo_VI_(2021)_IMG_5700.jpg) van Alexander Migl, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). De bewerking (uitgeknipt, kenteken gewist, belichting aangepast) valt onder dezelfde licentie.
 - **Bereik** komt uit de laatste volle tank, je eigen verbruik en de geschatte kilometerstand. Zonder twee volle tanks blijft het onbekend.
@@ -97,34 +107,26 @@ Zonder CarPlay-toestemming van Apple is er geen andere manier om het verbinden t
 - **Startschatting:** zolang er geen eigen verbruik uit volle tanken is, rekent de app met het WLTP-cijfer en zegt erbij
   dat het een schatting volgens fabrieksopgave is.
 
-## Parkeren en reischecklist
-- **Parkeerplek** ontstaat bij het afronden van een rit met een eindplek en vervalt bij het starten van een nieuwe rit.
-  Etage, vak, notitie, foto en parkeertijd (melding 15 minuten vooraf en op tijd) staan in `parkeren.json`.
-- **Niet in de back-up:** de parkeerplek is tijdelijk en de voertuiggegevens zijn opnieuw op te halen.
-  Alleen APK-datum, terugroepactie en fabrieksverbruik staan bij de auto en gaan wel mee.
-- **Reischecklist:** vaste tekst in de app, per punt met bron en één datum van controle. Regels veranderen; de link is leidend.
-  Vinkjes staan in de instellingen van de app.
+## Reischecklist
+Vaste tekst in de app, per punt met bron en één datum van controle. Regels veranderen; de link is leidend.
+Vinkjes staan in de instellingen van de app.
 
-## Garage
-- **Tabs:** Auto, Rit, Ritten, Garage, Tanken. Statistiek is een onderdeel van Ritten.
-- **Bewaren:** `garage.json` voor onderhoud, uitgaven en handschoenenkastje. Een eigen `GarageController`, zodat de ritcode niet groeit.
-  Na een leesfout wordt er niets overschreven.
+## Onderhoud
+- **Bewaren:** `garage.json`, met een eigen `GarageController`, zodat de ritcode niet groeit. Na een leesfout wordt er niets overschreven.
 - **Bijlagen** staan in `documenten/` en zijn alleen leesbaar bij een ontgrendelde iPhone. Foto's worden verkleind tot 2000 punten,
   een PDF is hooguit 15 MB. In de back-up staan ze als optioneel veld en daar zijn ze niet extra beveiligd; de app zegt dat erbij.
   De automatische back-up neemt een bijlage over uit de vorige, omdat hij bij een vergrendeld scherm niet te lezen is.
-- **Kosten:** alleen wat je invult, zonder afschrijving. Een terugkerend bedrag telt per begonnen maand voor zijn deel mee.
-  Per kilometer pas vanaf 100 gereden kilometers.
-- **Meldingen** (standaard uit): APK 60 en 30 dagen vooraf, onderhoud 30 dagen voor de datum, om 10:00. Bij nog 1500 km of minder
-  volgt één melding per ingevulde kilometerstand. Ze worden opnieuw gepland bij openen, sluiten en wijzigen van de auto.
+- **Meldingen** (standaard uit, aan te zetten bij Onderhoud): APK 60 en 30 dagen vooraf, onderhoud 30 dagen voor de datum, om 10:00.
+  Bij nog 1500 km of minder volgt één melding per ingevulde kilometerstand. Ze worden opnieuw gepland bij openen, sluiten en
+  wijzigen van de auto.
 - **Tegels** tonen de stand in kleur en tekst: Goed, Binnenkort (APK 60 dagen, beurt 30 dagen of 1500 km) of Te laat.
-- **Papieren** (polis en documenten) zitten achter Face ID of de toegangscode en gaan weer op slot als de app naar de achtergrond gaat.
 
 ## Widgets en knoppen
 - **Twee widgets:** *Rit* (klein, ook in CarPlay, altijd donker) en *Auto* (middel, groot en toegangsscherm).
 - **Gegevens** gaan via dezelfde stand in de App Group. De cijfers van de auto en het thema zijn optionele velden.
   Ze worden bijgewerkt bij een wijziging van ritten, tankbeurten, auto of thema, en tijdens een rit mee met de rit.
 - **Privacy:** geen kenteken, adressen of naam van je stop. Ook niet op het toegangsscherm.
-- **Bedieningspaneel:** *Start rit*, *Getankt* en *Parkeerplek* openen de app. *Start rit* doet daarna hetzelfde als de opdracht,
+- **Bedieningspaneel:** *Start rit* en *Getankt* openen de app. *Start rit* doet daarna hetzelfde als de opdracht,
   dus zo'n rit kijk je nog na.
 
 ## Thema
@@ -149,14 +151,12 @@ Alles blijft ruim onder 16 ms, dus er wordt geen uitkomst bewaard. Ritdata wordt
 Alleen de minikaarten tekenden de volledige route. Ze tekenen nu een vereenvoudigde lijn (Douglas-Peucker,
 hier 49 van 500 punten). De grote kaart houdt alle punten.
 
-## Zoeken, reizen en rapport
+## Zoeken en rapport
 - **Zoeken** kijkt in adressen, namen van vaste plekken, notitie en afwijkende route. Hoofdletters en accenten tellen niet mee.
   Met een filter aan volgen de totalen de lijst; de CSV-knop bij Ritten geeft altijd alle ritten.
-- **Reizen** staan in `reizen.json` met de id's van de ritten. Een id wordt bij samenvoegen en splitsen alleen toegevoegd, nooit weggehaald.
-  Een id zonder rit doet niets en werkt weer als de rit uit een back-up terugkomt.
-  Tankbeurten en tol, vignet en parkeren in de periode horen er vanzelf bij; bewaard wordt alleen wat je aan- of uitzet.
-- **Hoogte** is een optioneel zesde veld per routepunt, alleen bij een geldige verticale nauwkeurigheid. Stijgmeters tellen pas vanaf
-  10 meter verschil en heten altijd geschat.
+- **Reizen** staan nog in `reizen.json` met de id's van de ritten. Een id wordt bij samenvoegen en splitsen alleen toegevoegd,
+  nooit weggehaald.
+- **Hoogte** blijft een optioneel zesde veld per routepunt, alleen bij een geldige verticale nauwkeurigheid. De app toont het niet.
 - **Zakelijke kilometers** zijn de ritafstand min de privé omgereden kilometers, ook in de statistiek.
 - **Rapport:** PDF (A4 liggend) en CSV. Merk en type komen van de RDW of vul je zelf in. Wat ontbreekt staat als *onbekend*
   en wordt vooraf gemeld. De app keurt niets goed; jij blijft verantwoordelijk.
@@ -174,44 +174,33 @@ hier 49 van 500 punten). De grote kaart houdt alle punten.
 - **Oude prijzen:** in Frankrijk en Italië vallen prijzen ouder dan 14 dagen af. Of een station open is, is daar onbekend.
 - **Kaart:** de goedkoopste heeft een ster, is groter en is gevuld.
 
-## Tankbon scannen
-- **Op het toestel:** Vision leest de tekst, `Receipt.swift` in Core haalt er liters, literprijs, bedrag, datum en merk uit. De foto wordt niet bewaard.
-- **Controle:** liters x literprijs moet op 3 cent na het bedrag zijn. Klopt dat niet, dan heet het onzeker. Wat ontbreekt, wordt niet uitgerekend.
-- **Winkelartikelen:** het bedrag is alleen de brandstof; het eindbedrag van de bon staat erbij.
-- **Bewaren** doe je altijd zelf in het ingevulde formulier.
-
 ## Autodata uit het portaal (proef)
 - **Formaat:** een ZIP met JSON (`Data` met `dataFieldName`, `value`, `timestampUtc`), afgeleid uit
   [deze open koppeling](https://github.com/mikrohard/CarConnectivity-connector-vw-eu-data-act) en het voorbeeld van een Caddy diesel.
   Met deze Polo is het nog niet geprobeerd.
 - **Velden:** `mileage`, `fuel_level_current_level` en de vier `maintenance_interval`-velden. Daarbij is negatief wat je nog hebt.
-- **Overnemen** gaat na een tik. De stand mag niet lager zijn dan de laatst genoteerde en telt daarna mee als meting.
-  Tankinhoud en actieradius (`cruising_range_combined`, anders `cruising_range_primary_engine`) neem je samen over,
+- **Alle velden** met een waarde staan op het scherm, per groep, ook als de app ze niet kent. Een onbekend veld toont zijn eigen naam en geen verzonnen eenheid.
+- **Overnemen:** kilometerstand, tankinhoud en actieradius meteen na het kiezen, onderhoud pas na een tik. De stand mag niet lager zijn dan de laatst genoteerde en telt daarna mee als meting.
+  Tankinhoud en actieradius (`cruising_range_combined`, anders `cruising_range_primary_engine`) gaan samen,
   niet als er daarna al is getankt. Na een tankbeurt rekent de app weer met de tankbeurten. Vanaf 30 minuten oud heet een meting *Verouderd*.
 - **Meer bestanden tegelijk:** per veld wint de nieuwste meting. Lege en onleesbare bestanden worden geteld. Horen de
   chassisnummers niet bij elkaar, dan wordt er niets overgenomen. Ze worden alleen in het geheugen vergeleken.
-- **Niet bewaard:** het bestand, het chassisnummer en de gebruiker. Alleen wat je overneemt komt in `auto.json`.
+- **Niet bewaard:** het bestand, het chassisnummer en de gebruiker. Velden met een chassisnummer, account of lange code vallen weg.
+- **Wel bewaard:** de nieuwste meting per veld in `volkswagen.json`, alleen op de iPhone en niet in de back-up. Je kunt ze op het scherm wissen.
 - **Grenzen:** ZIP tot 20 MB, inhoud tot 10 MB, samen hooguit 50 bestanden, 60 MB aan ZIP en 40 MB inhoud.
   Geen uitpakken naar schijf.
 
-## Stations vergelijken op je route
-- **Kandidaten:** van één soort benzine de 3 goedkoopste en de 2 dichtstbijzijnde. Een andere soort doet niet mee en dat staat erbij. Super 95 uit Oostenrijk telt als E10 ([ÖAMTC](https://www.oeamtc.at/autotouring/auto/e10-das-neue-super-95-58631752)).
-- **Omweg:** Apple Kaarten geeft afstand en tijd via het station, min de directe route. Zonder bestemming heen en terug.
-- **IJkpunt:** het station met de kleinste omweg ligt *langs je route*. Van de andere tellen alleen de extra kilometers en minuten.
-- **Bestemming** (naam en coördinaten) staat alleen in de instellingen op de iPhone en is te wissen.
-
 ## Auto van de zaak
-- **Eigen auto blijft de standaard.** Drie schakelaars bij *Mijn auto*: auto van de zaak, 500 km privé bewaken, tankpas. Ze staan uit in oude bestanden.
+- **Eigen auto blijft de standaard.** Twee schakelaars bij *Mijn auto*: auto van de zaak en 500 km privé bewaken. Ze staan uit in oude bestanden.
 - **Privékilometers** zijn wat `Trip.personalKm` zegt, dus ook de privé omgereden kilometers. Een rit telt in het jaar waarin hij begon. Heb je de auto een deel van het jaar, dan is de grens naar verhouding lager ([Belastingdienst](https://www.belastingdienst.nl/wps/wcm/connect/nl/personeel-en-loon/content/verklaring-geen-privegebruik-auto-500-privekilometers)). Waarschuwen vanaf 80%, precies op de grens mag nog. Niet nagekeken ritten tellen mee zoals ze nu staan.
 - **Meldingen** bij 80% en boven de grens komen per kalenderjaar hooguit één keer, alleen als een bewaarde of gewijzigde rit de grens passeert.
 - **Geen bedrag per kilometer.** Het onbelaste tarief geldt niet voor een auto van de zaak. Woon-werkverkeer telt als zakelijk ([Belastingdienst](https://www.belastingdienst.nl/wps/wcm/connect/nl/auto-van-de-werkgever/content/hoe-houd-ik-een-sluitende-rittenregistratie-bij)).
-- **Tankpas:** brandstof telt niet in de kosten en de totalen van een reis. Statistiek en tankbeurten blijven zoals ze zijn.
 - **Checklist:** punten die naar je werkgever of leasemaatschappij verwijzen hebben geen bron. Waarschuwingen voor snelheidscontroles staan bij Duitsland, Zwitserland en Frankrijk; in Oostenrijk mag een app volgens de ANWB.
 
 ## Privacy
 - Het kenteken staat alleen op de iPhone en gaat alleen naar de RDW op verzoek, of maandelijks als je dat zelf aanzet. Het hoort niet in deze repo.
 - De route staat alleen op de iPhone, is uit te zetten en verdwijnt samen met de rit.
-- Een back-up is één JSON-bestand met ritten, routes, reizen, tankbeurten, vaste plekken, auto, kenteken, foto en garage met documenten, zonder de lopende rit. Jij kiest waar het blijft.
+- Een back-up is één JSON-bestand met ritten, routes, reizen, tankbeurten, vaste plekken, auto, kenteken, foto, onderhoud, uitgaven en documenten, zonder de lopende rit. Jij kiest waar het blijft.
 - Bij het noteren van een tankbeurt zoekt Apple Kaarten het tankstation waar je staat.
 - Adressen worden opgezocht via Apple. Tankprijzen worden alleen op verzoek opgehaald, met een afgerond zoekpunt.
 - Kenteken, sleutels en certificaten horen niet in deze openbare repo.

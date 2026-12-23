@@ -1,59 +1,41 @@
 import PoloCore
 import SwiftUI
 
-struct FuelScreen: View {
+/// Alles voor een lange reis: tankprijzen, omrijden, de checklist en de instellingen voor onderweg.
+struct TravelScreen: View {
     @Environment(TripController.self) private var controller
     @Environment(FuelService.self) private var fuel
     @Environment(Settings.self) private var settings
+    @Environment(\.dismiss) private var dismiss
     @State private var calculator = DetourInput()
-    @State private var addsRefuel = false
     @State private var showsMap = false
-    @State private var comparison = RouteComparison()
+    #if DEBUG
+    @State private var showsChecklist = false
+    #endif
 
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    Button { addsRefuel = true } label: {
-                        Label("Ik heb getankt", systemImage: "fuelpump.fill").font(.headline).frame(maxWidth: .infinity)
-                    }
-                    .foregroundStyle(Color.night)
-                    .listRowBackground(Color.pilot)
-                }
-                if let last = controller.refuels.first {
-                    let periods = FuelLog.consumption(controller.refuels)
-                    Section("Tankbeurten") {
-                        if let average = FuelLog.average(periods) {
-                            LabeledContent("Gemiddeld verbruik", value: "\(Dutch.number(average, decimals: 1)) l/100 km")
-                        }
-                        RefuelRow(refuel: last, consumption: periods.first { $0.id == last.id }?.per100)
-                        NavigationLink("Alle tankbeurten") { RefuelLog() }
-                    }
-                }
-                Section {
-                    Button {
-                        Task { await fuel.refresh(using: controller) }
-                    } label: {
-                        HStack {
-                            Label("Zoek prijzen in de buurt", systemImage: "location.magnifyingglass").font(.headline)
-                            Spacer()
-                            if fuel.isLoading { ProgressView() }
-                        }
-                    }
-                    .disabled(fuel.isLoading)
-                    if let message = fuel.message { Text(message).font(.subheadline) }
-                    stationResults
-                } footer: {
-                    PriceFooter(fetchedAt: fuel.fetchedAt, sources: fuel.sources)
-                }
-                RouteComparisonSection(model: comparison, liters: Dutch.decimal(calculator.liters),
-                                       consumption: Dutch.decimal(calculator.consumption), use: { use($0) })
+                prices
                 DetourSection(input: $calculator, usesFactory: ownConsumption == nil && controller.car.factory != nil)
+                Section {
+                    NavigationLink { ChecklistScreen() } label: { Label("Reischecklist", systemImage: "checklist") }
+                } footer: {
+                    Text("Wat je per land nodig hebt.")
+                }
+                roadSettings
+                priceSettings
             }
             .nightBackground()
             .scrollDismissesKeyboard(.interactively)
-            .navigationTitle("Tanken")
-            .sheet(isPresented: $addsRefuel) { RefuelSheet() }
+            .navigationTitle("Op reis")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Sluit", role: .close) { dismiss() } } }
+            .onChange(of: settings.breakMinutes) { controller.applySettings() }
+            .onChange(of: settings.reserveKm) { controller.applySettings() }
+            #if DEBUG
+            .navigationDestination(isPresented: $showsChecklist) { ChecklistScreen() }
+            #endif
         }
         .onAppear {
             calculator.prefill(consumption: ownConsumption ?? controller.car.factory,
@@ -61,22 +43,68 @@ struct FuelScreen: View {
         }
         #if DEBUG
         .onAppear {
-            if Demo.screen == "getankt" { addsRefuel = true }
             switch Demo.screen {
-            case "omrijden": comparison.loadDemo(Demo.detourOptions)
-            case "tanken": fuel.loadDemo(Demo.stations)
-            case "tanken-kaart":
+            case "checklist": showsChecklist = true
+            case "opreis": fuel.loadDemo(Demo.stations)
+            case "opreis-kaart":
                 fuel.loadDemo(Demo.borderStations, sources: [.austria, .italy])
                 showsMap = true
-            case "tanken-grens":
-                fuel.loadDemo(Demo.borderStations, sources: [.austria, .italy], message: "Duitse prijzen ophalen lukt nu niet.")
             default: return
             }
-            if Demo.screen == "omrijden" { return }
             calculator = DetourInput(route: "1,899", detour: "1,749", liters: "30", km: "6", minutes: "9", consumption: "6,0",
                                      typedLiters: true, typedConsumption: true)
         }
         #endif
+    }
+
+    private var prices: some View {
+        Section {
+            Button {
+                Task { await fuel.refresh(using: controller) }
+            } label: {
+                HStack {
+                    Label("Zoek prijzen in de buurt", systemImage: "location.magnifyingglass").font(.headline)
+                    Spacer()
+                    if fuel.isLoading { ProgressView() }
+                }
+            }
+            .disabled(fuel.isLoading)
+            if let message = fuel.message { Text(message).font(.subheadline) }
+            stationResults
+        } header: {
+            Text("Tankprijzen")
+        } footer: {
+            PriceFooter(fetchedAt: fuel.fetchedAt, sources: fuel.sources)
+        }
+    }
+
+    private var roadSettings: some View {
+        @Bindable var settings = settings
+        return Section {
+            Stepper("Pauze na \(Dutch.duration(Double(settings.breakMinutes) * 60))", value: $settings.breakMinutes, in: 30...180, step: 15)
+            Stepper("Reserve \(settings.reserveKm) km", value: $settings.reserveKm, in: 20...150, step: 10)
+        } header: {
+            Text("Onderweg")
+        } footer: {
+            Text("Geldt ook meteen voor de lopende rit.")
+        }
+    }
+
+    private var priceSettings: some View {
+        @Bindable var settings = settings
+        return Section {
+            Picker("Benzine", selection: $settings.grade) {
+                ForEach(FuelGrade.allCases, id: \.self) { Text($0.label) }
+            }
+            SecureField("Tankerkönig-sleutel", text: $settings.tankerkoenigKey)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Link("Vraag een gratis sleutel aan", destination: URL(string: "https://onboarding.tankerkoenig.de/")!)
+        } header: {
+            Text("Benzine")
+        } footer: {
+            Text("De sleutel is alleen nodig voor Duitsland en blijft in de sleutelhanger van deze iPhone. Oostenrijk toont altijd Super 95, dat is meestal E10. Italië toont altijd Benzina (E5).")
+        }
     }
 
     @ViewBuilder private var stationResults: some View {

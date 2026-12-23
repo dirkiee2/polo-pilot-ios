@@ -84,11 +84,6 @@ struct CarSettings: View {
             } footer: {
                 Text("Voor wie een Verklaring geen privégebruik auto heeft. Betaal je bijtelling, dan is dit niet nodig. Heb je de auto maar een deel van het jaar, dan is de grens lager. Kilometers met een andere auto van de zaak in hetzelfde jaar tellen ook mee, maar die kent de app niet. [Uitleg van de Belastingdienst](https://www.belastingdienst.nl/wps/wcm/connect/nl/personeel-en-loon/content/verklaring-geen-privegebruik-auto-500-privekilometers)")
             }
-            Section {
-                Toggle("Ik tank met een tankpas", isOn: $car.hasFuelCard)
-            } footer: {
-                Text("Brandstof telt dan niet als jouw kosten.")
-            }
         }
     }
 

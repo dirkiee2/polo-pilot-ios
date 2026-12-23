@@ -2,41 +2,50 @@ import Charts
 import PoloCore
 import SwiftUI
 
-/// Beginscherm: de auto, wat er nog in de tank zit en de belangrijkste cijfers.
+/// Waar je vanaf het tabblad Auto heen kunt.
+enum CarRoute: Hashable {
+    case carData, vehicle, maintenance, refuels, recalls, myCar
+
+    static var initial: [CarRoute] {
+        #if DEBUG
+        switch Demo.screen {
+        case "autodata": return [.carData]
+        case "voertuig": return [.vehicle]
+        case "onderhoud": return [.maintenance]
+        case "tankbeurten": return [.refuels]
+        case "terugroepactie": return [.recalls]
+        default: return []
+        }
+        #else
+        return []
+        #endif
+    }
+}
+
+/// Beginscherm: de auto, wat er nog in de tank zit en alle gegevens erover.
 struct CarScreen: View {
     @Environment(TripController.self) private var controller
     let open: (AppTab) -> Void
-    let openGarage: (GarageRoute) -> Void
-    @State private var sheet: CarSheet?
-
-    private enum CarSheet: Identifiable {
-        case settings, refuel, start, parking
-        var id: Self { self }
-    }
+    let present: (RootSheet) -> Void
+    @State private var path = CarRoute.initial
 
     var body: some View {
         let now = Date()
         let odometer = CarEstimate.odometer(trips: controller.trips, refuels: controller.refuels, active: controller.active?.trip, car: controller.car, now: now)
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     header
                     expiry(now)
+                    ActiveTripCard()
                     CarView(photo: controller.carPhoto, isDriving: isDriving)
                     FuelGauge(fuel: controller.fuelEstimate, tripRange: controller.active?.rangeKm, hasFactory: controller.car.factory != nil)
                     actions
-                    if controller.active == nil, let parking = controller.parking.current {
-                        ParkingCard(parking: parking) { sheet = .parking }
-                    }
                     if controller.car.plate.isEmpty { setup }
+                    figures(odometer, now)
                     MonthsCard(trips: controller.trips) { open(.stats) }
-                    HStack(spacing: 16) {
-                        ConsumptionCard(periods: FuelLog.consumption(controller.refuels)) { open(.fuel) }
-                        CostCard(refuels: controller.refuels, byCard: controller.car.paysFuelByCard) { open(.fuel) }
-                    }
                     if let last = controller.trips.first { LastTripCard(trip: last) { open(.log) } }
-                    Text("Onderhoud").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                    maintenance(odometer, now)
+                    more
                 }
                 .padding()
             }
@@ -47,24 +56,19 @@ struct CarScreen: View {
                 LinearGradient(colors: [.nightTop, .night], startPoint: .top, endPoint: .center).ignoresSafeArea()
             }
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { Button("Instellingen", systemImage: "gearshape") { sheet = .settings } }
+                ToolbarItem(placement: .topBarTrailing) { Button("Instellingen", systemImage: "gearshape") { present(.settings) } }
             }
-            .sheet(item: $sheet) { sheet in
-                switch sheet {
-                case .settings: SettingsScreen()
-                case .refuel: RefuelSheet()
-                case .start: StartSheet()
-                case .parking: ParkingSheet()
+            .navigationDestination(for: CarRoute.self) { route in
+                switch route {
+                case .carData: CarDataScreen()
+                case .vehicle: VehicleCardScreen()
+                case .maintenance: MaintenanceScreen()
+                case .refuels: RefuelLog()
+                case .recalls: RecallScreen()
+                case .myCar: CarSettings(car: controller.car)
                 }
             }
         }
-        #if DEBUG
-        .onAppear {
-            if ["instellingen", "plekken", "instelhulp"].contains(Demo.screen ?? "") { sheet = .settings }
-            if Demo.screen == "startvenster" { sheet = .start }
-            if Demo.screen == "parkeren" { sheet = .parking }
-        }
-        #endif
     }
 
     @ViewBuilder
@@ -91,26 +95,23 @@ struct CarScreen: View {
     }
 
     private var statusText: String {
-        if let active = controller.active {
-            return (active.pausedAt == nil ? "Onderweg" : "Pauze") + " · \(Dutch.number(active.trip.gpsMeters / 1000)) km"
-        }
+        if let active = controller.active { return active.pausedAt == nil ? "Onderweg" : "Pauze" }
         return PlaceRules.label(controller.trips.first?.end, in: controller.places).map { "Bij \($0)" } ?? "Geparkeerd"
     }
 
     private var actions: some View {
         HStack(alignment: .top) {
             QuickAction(title: controller.active == nil ? "Start rit" : "Naar rit", symbol: "road.lanes", isPrimary: true) {
-                if controller.active == nil { sheet = .start } else { open(.trip) }
+                if controller.active == nil { present(.start) } else { controller.showsTrip = true }
             }
-            QuickAction(title: "Getankt", symbol: "fuelpump.fill") { sheet = .refuel }
-            QuickAction(title: "Prijzen", symbol: "eurosign") { open(.fuel) }
-            QuickAction(title: "Naar auto", symbol: "figure.walk") { controller.trips.first?.end?.walk() }
-                .disabled(controller.active != nil || controller.trips.first?.end?.coordinate == nil)
+            QuickAction(title: "Getankt", symbol: "fuelpump.fill") { controller.showsRefuel = true }
+            QuickAction(title: "Autodata", symbol: "square.and.arrow.down") { path = [.carData] }
+            QuickAction(title: "Op reis", symbol: "suitcase.fill") { present(.travel) }
         }
     }
 
     private var setup: some View {
-        Button { sheet = .settings } label: {
+        NavigationLink(value: CarRoute.myCar) {
             Label {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Stel je auto in").font(.headline)
@@ -124,21 +125,21 @@ struct CarScreen: View {
         }
     }
 
-    @ViewBuilder
-    private func maintenance(_ odometer: Int?, _ now: Date) -> some View {
+    private func figures(_ odometer: Int?, _ now: Date) -> some View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible())], spacing: 16) {
             Tile(title: "Kilometerstand", value: odometer.map { Dutch.number(Double($0)) } ?? "–", caption: odometer == nil ? "Nog niet ingevuld" : "Schatting in km")
             inspectionTile(now)
             serviceTile(odometer, now)
+            consumptionTile
             if let use = controller.personalUse { personalTile(use) }
             if controller.car.hasRecall {
-                garageLink(.recalls) { Tile(title: "Terugroepactie", value: "Open", caption: "Volgens de RDW", status: .late) }
+                carLink(.recalls) { Tile(title: "Terugroepactie", value: "Open", caption: "Volgens de RDW", status: .late) }
             }
         }
     }
 
     private func inspectionTile(_ now: Date) -> some View {
-        garageLink(.maintenance) {
+        carLink(.maintenance) {
             if let due = controller.car.inspectionDue {
                 let days = GarageReminders.days(until: due, now: now, calendar: .current)
                 Tile(title: "APK", value: days < 0 ? "Verlopen" : days < 90 ? "\(days) dagen" : Dutch.day(due), caption: days < 90 ? "Tot \(Dutch.day(due))" : "Geldig tot",
@@ -155,7 +156,15 @@ struct CarScreen: View {
         let left = car.serviceKm.flatMap { service in odometer.map { service - $0 } }
         let value: String = left.map { $0 < 0 ? "Nu nodig" : "\(Dutch.number(Double($0))) km" } ?? car.serviceDate.map { Dutch.day($0) } ?? "–"
         let caption: String = car.serviceKm.map { "Bij \(Dutch.number(Double($0))) km" } ?? (car.serviceDate == nil ? "Nog niet ingevuld" : "Uiterlijk op")
-        return garageLink(.maintenance) { Tile(title: "Volgende beurt", value: value, caption: caption, status: status) }
+        return carLink(.maintenance) { Tile(title: "Volgende beurt", value: value, caption: caption, status: status) }
+    }
+
+    private var consumptionTile: some View {
+        let average = FuelLog.average(FuelLog.consumption(controller.refuels))
+        return carLink(.refuels) {
+            Tile(title: "Gemiddeld verbruik", value: average.map { Dutch.number($0, decimals: 1) } ?? "–",
+                 caption: average == nil ? "Na twee volle tanks" : "Liter per 100 km")
+        }
     }
 
     private func personalTile(_ use: PersonalUse) -> some View {
@@ -167,10 +176,36 @@ struct CarScreen: View {
         .accessibilityHint("Opent je ritten")
     }
 
-    private func garageLink(_ route: GarageRoute, @ViewBuilder _ tile: () -> some View) -> some View {
-        Button { openGarage(route) } label: { tile() }
+    private func carLink(_ route: CarRoute, @ViewBuilder _ tile: () -> some View) -> some View {
+        NavigationLink(value: route) { tile() }
             .buttonStyle(.plain)
-            .accessibilityHint("Opent de garage")
+    }
+
+    private var more: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Meer over je auto").font(.title2.bold()).accessibilityAddTraits(.isHeader).padding(.bottom, 8)
+            row(.carData, "Alle gegevens van Volkswagen", "square.and.arrow.down")
+            row(.vehicle, "Voertuigkaart", "car.side.fill")
+            row(.maintenance, "Onderhoud", "wrench.and.screwdriver.fill")
+            row(.refuels, "Tankbeurten", "fuelpump.fill")
+            row(.recalls, "Terugroepacties", "exclamationmark.arrow.circlepath")
+            row(.myCar, "Mijn auto", "gearshape.fill")
+        }
+    }
+
+    private func row(_ route: CarRoute, _ title: String, _ symbol: String) -> some View {
+        NavigationLink(value: route) {
+            HStack(spacing: 14) {
+                Image(systemName: symbol).foregroundStyle(Color.pilot).frame(width: 28).accessibilityHidden(true)
+                Text(title).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Color.primary.opacity(0.5)).accessibilityHidden(true)
+            }
+            .foregroundStyle(Color.primary)
+            .frame(minHeight: 48)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -328,87 +363,6 @@ private struct MonthsCard: View {
     }
 
     private static func name(_ date: Date) -> String { date.formatted(Date.FormatStyle(locale: Locale(identifier: "nl_NL")).month(.abbreviated)) }
-}
-
-private struct ConsumptionCard: View {
-    let periods: [Consumption]
-    let action: () -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var progress = 0.0
-
-    var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 8) {
-                CardTitle(title: "Verbruik")
-                if let average = FuelLog.average(periods) {
-                    CountingNumber(value: average, decimals: 1).font(.title.bold())
-                    Text("Liter per 100 km").font(.caption).foregroundStyle(Color.muted)
-                } else {
-                    Text("–").font(.title.bold())
-                    Text("Na twee volle tanks").font(.caption).foregroundStyle(Color.muted)
-                }
-                Spacer(minLength: 0)
-                if periods.count >= 2 {
-                    Sparkline(values: periods.suffix(8).map(\.per100))
-                        .trim(from: 0, to: reduceMotion ? 1 : progress)
-                        .stroke(Color.pilot, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
-                        .frame(height: 34).padding(.vertical, 2).accessibilityHidden(true)
-                }
-            }
-            .frame(height: 132)
-            .card()
-        }
-        .buttonStyle(.plain)
-        .onAppear { withAnimation(.easeOut(duration: 1.1).delay(0.3)) { progress = 1 } }
-    }
-}
-
-private struct Sparkline: Shape {
-    let values: [Double]
-
-    func path(in rect: CGRect) -> Path {
-        guard values.count > 1, let low = values.min(), let high = values.max() else { return Path() }
-        let span = high - low
-        return Path { path in
-            for (index, value) in values.enumerated() {
-                let point = CGPoint(x: rect.minX + rect.width * Double(index) / Double(values.count - 1),
-                                    y: span == 0 ? rect.midY : rect.maxY - rect.height * (value - low) / span)
-                if index == 0 { path.move(to: point) } else { path.addLine(to: point) }
-            }
-        }
-    }
-}
-
-private struct CostCard: View {
-    let refuels: [Refuel]
-    /// Met een tankpas is een prijs per kilometer niet jouw kostenpost.
-    let byCard: Bool
-    let action: () -> Void
-
-    var body: some View {
-        let interval = StatsPeriod.month.interval(now: Date(), calendar: .current)
-        let stats = Statistics(trips: [], refuels: refuels, interval: interval, step: .day, calendar: .current)
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 8) {
-                CardTitle(title: "Brandstof")
-                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text("€").font(.title2.bold())
-                    CountingNumber(value: stats.paid).font(.title.bold())
-                }
-                Text(stats.refuelCount == 1 ? "1 keer getankt deze maand" : "\(stats.refuelCount) keer getankt deze maand")
-                    .font(.caption).foregroundStyle(Color.muted)
-                Spacer(minLength: 0)
-                if byCard {
-                    Text("Via de tankpas").font(.subheadline.weight(.semibold))
-                } else if let perKm = FuelLog.costPerKm(FuelLog.consumption(refuels)) {
-                    Text("\(Dutch.euro(perKm, decimals: 3)) per km").font(.subheadline.weight(.semibold)).monospacedDigit()
-                }
-            }
-            .frame(height: 132)
-            .card()
-        }
-        .buttonStyle(.plain)
-    }
 }
 
 private struct LastTripCard: View {

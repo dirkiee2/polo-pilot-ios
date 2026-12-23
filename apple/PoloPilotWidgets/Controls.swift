@@ -21,13 +21,3 @@ struct RefuelControl: ControlWidget {
         .description("Noteer een tankbeurt.")
     }
 }
-
-struct ParkingControl: ControlWidget {
-    var body: some ControlWidgetConfiguration {
-        StaticControlConfiguration(kind: "nl.polopilot.app.control.parking") {
-            ControlWidgetButton(action: ParkingControlIntent()) { Label("Parkeerplek", systemImage: "parkingsign") }
-        }
-        .displayName("Parkeerplek")
-        .description("Bekijk waar je auto staat en vul etage en vak in.")
-    }
-}

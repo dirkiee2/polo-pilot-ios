@@ -2,110 +2,60 @@ import MapKit
 import PoloCore
 import SwiftUI
 
+/// Het venster van de lopende rit. Starten gaat via `StartSheet` op het beginscherm.
 struct TripScreen: View {
     @Environment(TripController.self) private var controller
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
-            if let active = controller.active {
-                // Tijden lopen door, ook als er geen nieuw GPS-punt is.
-                TimelineView(.periodic(from: .now, by: 15)) { context in
-                    ActiveTripView(active: active, now: context.date)
-                }
-                .navigationTitle(active.pausedAt == nil ? "Onderweg" : "Pauze")
-            } else {
-                StartTripView()
-            }
-        }
-    }
-}
-
-// MARK: - Vertrek
-
-private struct StartTripView: View {
-    @Environment(TripController.self) private var controller
-    @Environment(Settings.self) private var settings
-    @State private var purpose = TripPurpose.personal
-    @State private var odometer = ""
-    /// De door de app ingevulde stand, om hem als schatting te kunnen benoemen.
-    @State private var suggestion = ""
-    @State private var range = ""
-    @State private var stop = ""
-    @State private var stopName = ""
-
-    var body: some View {
-        Form {
-            Section {
-                NumberField(title: "Actieradius", text: $range, unit: "km")
-                NumberField(title: "Kilometerstand", text: $odometer, unit: "km", whole: true)
-            } header: {
-                Text("Van het dashboard")
-            } footer: {
-                Text(!suggestion.isEmpty && odometer == suggestion
-                     ? "De kilometerstand is een schatting. Controleer met je dashboard."
-                     : "Mag je leeg laten. Zonder actieradius zie je geen bereik.")
-            }
-            StopSection(stop: $stop, stopName: $stopName, rangeKm: Dutch.decimal(range), reserveKm: Double(settings.reserveKm))
-            Section {
-                Picker("Soort rit", selection: $purpose) {
-                    ForEach(TripPurpose.allCases, id: \.self) { Text($0.label) }
-                }
-                .pickerStyle(.segmented)
-            }
-            Section {
-                Button(action: start) {
-                    Label("Start rit", systemImage: "play.fill").font(.headline).frame(maxWidth: .infinity)
-                }
-                .foregroundStyle(Color.night)
-                .listRowBackground(Color.pilot.opacity(input == nil ? 0.4 : 1))
-                .disabled(input == nil)
-            } footer: {
-                Text("Pauze na \(Dutch.duration(Double(settings.breakMinutes) * 60)), reserve \(settings.reserveKm) km. Vul alleen iets in als je stilstaat.")
-            }
-            if let last = controller.trips.first, let spot = last.end, spot.coordinate != nil { ParkedCar(spot: spot, since: last.endedAt) }
-        }
-        .nightBackground()
-        .scrollDismissesKeyboard(.interactively)
-        .navigationTitle("Polo Pilot")
-        .onAppear {
-            // Ververs een eerder voorstel, bijvoorbeeld na een tankbeurt. Eigen invoer blijft staan.
-            guard odometer.isEmpty || odometer == suggestion, let estimate = controller.suggestedOdometer else { return }
-            suggestion = String(estimate)
-            odometer = suggestion
-        }
-    }
-
-    private var input: TripStart? {
-        TripStart(purpose: purpose, odometer: odometer, range: range, stop: stop, stopName: stopName)
-    }
-
-    private func start() {
-        if let input { controller.start(input) }
-    }
-}
-
-/// Waar de vorige rit eindigde, staat de auto.
-private struct ParkedCar: View {
-    @Environment(TripController.self) private var controller
-    let spot: Place
-    let since: Date?
-
-    var body: some View {
-        Section("Waar staat de auto?") {
-            Button {
-                spot.walk()
-            } label: {
-                Label {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Loop naar de auto").font(.headline)
-                        Text(PlaceRules.label(spot, in: controller.places) ?? "Laatste plek volgens GPS").font(.subheadline).foregroundStyle(Color.muted)
-                        if let since { Text("Sinds \(Dutch.day(since)), \(Dutch.clock(since))").font(.caption).foregroundStyle(Color.muted) }
+            Group {
+                if let active = controller.active {
+                    // Tijden lopen door, ook als er geen nieuw GPS-punt is.
+                    TimelineView(.periodic(from: .now, by: 15)) { context in
+                        ActiveTripView(active: active, now: context.date)
                     }
-                } icon: {
-                    Image(systemName: "parkingsign.circle.fill")
+                    .navigationTitle(active.pausedAt == nil ? "Onderweg" : "Pauze")
+                } else {
+                    // Alleen te zien terwijl het venster sluit.
+                    Color.night.ignoresSafeArea()
                 }
             }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Sluit", role: .close) { dismiss() } } }
         }
+        // Over dit venster heen kan het beginscherm geen melding tonen.
+        .modifier(ProblemAlert())
+    }
+}
+
+/// Eén tik terug naar de lopende rit. Zonder rit is er niets te zien.
+struct ActiveTripCard: View {
+    @Environment(TripController.self) private var controller
+
+    var body: some View {
+        if let active = controller.active {
+            TimelineView(.periodic(from: .now, by: 15)) { context in
+                Button { controller.showsTrip = true } label: { label(active, at: context.date) }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Opent je lopende rit")
+            }
+        }
+    }
+
+    private func label(_ active: ActiveTrip, at now: Date) -> some View {
+        let state = active.pausedAt == nil ? "Onderweg" : "Pauze"
+        let driven = Dutch.duration(active.trip.drivingSeconds(at: active.pausedAt ?? now))
+        return HStack(spacing: 12) {
+            Image(systemName: active.pausedAt == nil ? "road.lanes" : "pause.fill").font(.title2).accessibilityHidden(true)
+            Text("\(state) · \(Dutch.number(active.trip.gpsMeters / 1000)) km · \(driven)")
+                .font(.headline).monospacedDigit()
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.caption.bold()).accessibilityHidden(true)
+        }
+        .foregroundStyle(Color.night)
+        .padding(16)
+        .background(Color.pilot, in: .rect(cornerRadius: 20))
+        .contentShape(.rect(cornerRadius: 20))
     }
 }
 
@@ -174,9 +124,12 @@ private struct ActiveTripView: View {
                     Tile(title: "Gereden", value: status.kmText, caption: active.trip.hasGap ? "GPS, deels geschat" : "GPS")
                     Tile(title: "Rijtijd", value: Dutch.duration(active.trip.drivingSeconds(at: active.pausedAt ?? now)),
                          caption: "Vertrek \(Dutch.clock(active.trip.startedAt))")
-                    Tile(title: "Bereik", value: status.rangeText ?? "–",
-                         caption: active.range.map { "Schatting sinds \(Dutch.clock($0.time))" } ?? "Niet ingevuld")
-                    Tile(title: status.stopName ?? "Volgende stop", value: status.stopKm.map { "\($0) km" } ?? "–", caption: marginText)
+                    if let range = status.rangeText {
+                        Tile(title: "Bereik", value: range, caption: active.range.map { "Schatting sinds \(Dutch.clock($0.time))" } ?? "Schatting")
+                    }
+                    if let stop = status.stopKm {
+                        Tile(title: status.stopName ?? "Volgende stop", value: "\(stop) km", caption: marginText)
+                    }
                 }
                 if !controller.hasLocationAccess || !controller.isPrecise { LocationWarning() }
                 HStack(spacing: 16) {
@@ -195,6 +148,12 @@ private struct ActiveTripView: View {
             case .finish: FinishSheet(active: active)
             case .refuel: RefuelSheet()
             }
+        }
+        // De opdracht Getankt, terwijl dit venster open is.
+        .onChange(of: controller.showsRefuel, initial: true) {
+            guard controller.showsRefuel else { return }
+            controller.showsRefuel = false
+            if sheet == nil { sheet = .refuel }
         }
     }
 
@@ -227,7 +186,7 @@ private struct ActiveTripView: View {
     }
 
     private var marginText: String {
-        guard let margin = active.marginKm else { return active.stopKm == nil ? "Geen stop gepland" : "Vul je actieradius in" }
+        guard let margin = active.marginKm else { return "Vul je actieradius in" }
         return StopCheck.isTooFar(margin: margin) ? "\(Dutch.number(-margin)) km tekort" : "\(Dutch.number(margin.rounded(.down))) km marge"
     }
 

@@ -1,7 +1,7 @@
 import AppIntents
 
 /// Wat een knop in het Bedieningspaneel in de app opent.
-enum ControlAction { case startTrip, refuel, parking }
+enum ControlAction { case startTrip, refuel }
 
 /// De opdracht draait in het proces van de app. In de widget-extensie blijft de koppeling leeg.
 @MainActor
@@ -33,20 +33,6 @@ struct RefuelControlIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         ControlRelay.handler?(.refuel)
-        return .result()
-    }
-}
-
-struct ParkingControlIntent: AppIntent {
-    static let title: LocalizedStringResource = "Parkeerplek in Polo Pilot"
-    static let isDiscoverable = false
-    static var supportedModes: IntentModes { .foreground(.immediate) }
-
-    init() {}
-
-    @MainActor
-    func perform() async throws -> some IntentResult {
-        ControlRelay.handler?(.parking)
         return .result()
     }
 }

@@ -1,21 +1,19 @@
 # Polo Pilot
 
-Reisassistent voor iPhone en CarPlay (iOS 26 en nieuwer). Tijdens een rit staan je volgende pauze, de gereden
-kilometers en je geschatte bereik op het CarPlay-dashboard. Na afloop komt de rit in je rittenregistratie.
+App voor iPhone en CarPlay (iOS 26 en nieuwer) die laat zien welke ritten je hebt gereden en wat er over je auto bekend is.
+Tijdens een rit staan je volgende pauze, de gereden kilometers en je geschatte bereik op het CarPlay-dashboard.
 
 ## Functies
-- **Auto**: beginscherm met je auto (een Polo als hologram, of je eigen uitgeknipte foto), geschat bereik, snelknoppen, grafieken, APK en onderhoud.
-- **Rit**: kilometers via GPS, ook bij een vergrendeld scherm. Pauzemelding na 2 uur en waarschuwing bij 60 km reserve, uitgesproken via de auto.
-- **Ritten vanzelf**: opdrachten voor Siri en Opdrachten (*Start rit*, *Auto verlaten*, *Rond rit af*, *Getankt*, *Waar staat mijn auto?*). Met twee automatiseringen start en stopt een rit met CarPlay; de app legt dat uit bij *Instellingen › Ritten vanzelf*.
-- **CarPlay**: Live Activity op het dashboard en een widget met pauzeknop.
-- **Ritten**: route op de kaart met pauzes en tankbeurten, rijtijd, gemiddelde en hoogste snelheid, kilometerstanden, adressen, privé of zakelijk, en export als CSV.
-- **Zoeken en reizen** (bij Ritten): filteren op soort, periode, plaats en reis; reizen met totaalkaart, kosten en hoogteprofiel.
-- **Belastingrapport**: PDF en CSV over een jaar of periode, en het bedrag voor zakelijke kilometers in je eigen auto.
-- **Auto van de zaak** (*Instellingen › Mijn auto*): teller en melding voor 500 km privé per jaar, en brandstof via een tankpas telt niet als jouw kosten.
-- **Statistiek** (bij Ritten): kilometers, rijtijd, verbruik en kosten per maand, per jaar of in totaal.
-- **Garage**: onderhoudslogboek met profieldiepte en facturen, kosten per maand en per kilometer, meldingen voor APK en onderhoud, en een handschoenenkastje met bandenspanning, pechhulp en papieren achter Face ID. Als proef ook kilometerstand, tankinhoud en actieradius uit het portaal van Volkswagen.
-- **Back-up**: ritten, routes, tankbeurten, je auto en je garage met documenten in één bestand, dat je zelf bewaart (*Instellingen › Back-up*).
-- **Tanken**: tankbeurten noteren met echt verbruik van volle tank tot volle tank, prijzen op lijst en kaart in Oostenrijk (E-Control), Duitsland (Tankerkönig, eigen sleutel), Frankrijk en Italië (open data), en of omrijden loont, met de omweg uit Apple Kaarten.
+De app heeft twee tabbladen.
+
+- **Auto**: je auto (een Polo als hologram, of je eigen uitgeknipte foto), geschat bereik, kilometerstand, APK, volgende beurt, gemiddeld verbruik en kilometers per maand. Daaronder alle gegevens: Volkswagen-portaal (proef), voertuigkaart van de RDW, onderhoud met facturen en meldingen, tankbeurten en terugroepacties.
+- **Ritten**: route op de kaart met pauzes en tankbeurten, rijtijd, snelheid, kilometerstanden, adressen, privé of zakelijk, zoeken en filteren, statistiek, belastingrapport en export als CSV.
+- **Lopende rit**: opent na het starten en via de kaart bovenaan beide tabbladen. Kilometers via GPS, ook bij een vergrendeld scherm, met een pauzemelding en een waarschuwing bij weinig bereik.
+- **Op reis** (knop bij Auto): tankprijzen in Oostenrijk (E-Control), Duitsland (Tankerkönig, eigen sleutel), Frankrijk en Italië (open data), of omrijden loont, een reischecklist per land en de instellingen voor pauze, reserve en benzine.
+- **Ritten vanzelf**: opdrachten voor Siri en Opdrachten (*Start rit*, *Auto verlaten*, *Rond rit af*, *Getankt*). De app legt dat uit bij *Instellingen › Ritten vanzelf*.
+- **CarPlay en widgets**: Live Activity op het dashboard, widgets met pauzeknop en knoppen voor het Bedieningspaneel.
+- **Auto van de zaak** (*Mijn auto*): teller en melding voor 500 km privé per jaar.
+- **Back-up**: ritten, routes, tankbeurten, je auto en onderhoud met documenten in één bestand, dat je zelf bewaart (*Instellingen › Back-up*).
 
 Het bereik is een schatting op basis van wat je zelf invult. Het dashboard van de auto is altijd leidend.
 

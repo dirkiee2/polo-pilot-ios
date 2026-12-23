@@ -90,28 +90,6 @@ struct RefuelIntent: AppIntent {
     }
 }
 
-struct FindCarIntent: AppIntent {
-    static let title: LocalizedStringResource = "Waar staat mijn auto?"
-    static let description = IntentDescription("Noemt de plek en tijd van je laatste aankomst, met etage en vak.")
-
-    init() {}
-
-    @MainActor
-    func perform() async throws -> some IntentResult & ProvidesDialog {
-        let controller = try TripRelay.require()
-        controller.parking.reload()
-        guard let trip = controller.trips.first, let arrived = trip.endedAt else {
-            return .result(dialog: "Er is nog geen aankomst bewaard.")
-        }
-        let address = trip.end?.address ?? "onbekend"
-        let time = "\(Dutch.day(arrived)) om \(Dutch.clock(arrived))"
-        // Etage en vak horen alleen bij de aankomst waar ze zijn ingevuld.
-        let spot = controller.parking.current.flatMap { $0.tripID == trip.id ? $0.spotText : nil }.map { " \($0)." } ?? ""
-        let note = controller.active == nil ? "" : " Je rit van nu loopt nog."
-        return .result(dialog: "Laatste aankomst: \(time). Adres: \(address).\(spot)\(note)")
-    }
-}
-
 struct PoloPilotShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: StartTripIntent(),
@@ -126,8 +104,5 @@ struct PoloPilotShortcuts: AppShortcutsProvider {
         AppShortcut(intent: RefuelIntent(),
                     phrases: ["Getankt in \(.applicationName)", "Ik heb getankt met \(.applicationName)"],
                     shortTitle: "Getankt", systemImageName: "fuelpump.fill")
-        AppShortcut(intent: FindCarIntent(),
-                    phrases: ["Waar staat mijn auto in \(.applicationName)", "Zoek mijn auto met \(.applicationName)"],
-                    shortTitle: "Waar staat mijn auto?", systemImageName: "parkingsign.circle")
     }
 }

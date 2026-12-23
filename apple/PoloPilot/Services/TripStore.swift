@@ -54,6 +54,18 @@ struct TripStore {
         }
     }
 
+    // MARK: - Volkswagen
+
+    private var portalFile: URL { folder.appending(path: "volkswagen.json") }
+
+    // Niet in de back-up: deze gegevens kun je opnieuw bij Volkswagen downloaden.
+    func loadPortalFields() throws -> [PortalField] { try load([PortalField].self, from: portalFile) ?? [] }
+    func save(portalFields: [PortalField]) throws { try write(portalFields, to: portalFile) }
+
+    func deletePortalFields() throws {
+        if FileManager.default.fileExists(atPath: portalFile.path) { try FileManager.default.removeItem(at: portalFile) }
+    }
+
     // MARK: - Garage
 
     private var garageFile: URL { folder.appending(path: "garage.json") }

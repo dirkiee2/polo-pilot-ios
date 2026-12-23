@@ -388,8 +388,6 @@ extension RitTests {
         let controller = TripController(store: temporaryStore(), settings: settings())
         _ = try await RefuelControlIntent().perform()
         #expect(controller.showsRefuel)
-        _ = try await ParkingControlIntent().perform()
-        #expect(controller.showsParking)
         _ = try await StartTripControlIntent().perform()
         #expect(controller.active != nil)
         #expect(controller.showsTrip)
@@ -644,12 +642,13 @@ extension RitTests {
 }
 
 extension RitTests {
-    @Test func garageBlijftBewaardEnRuimtBijlagenOp() {
+    @Test func garageBlijftBewaardEnRuimtBijlagenOp() throws {
         let store = temporaryStore()
+        let date = Date(timeIntervalSince1970: 1_900_000_000)
+        try store.save(garage: GarageData(expenses: [Expense(amount: 10, date: date)]))
         let first = TripController(store: store, settings: settings())
-        var entry = MaintenanceEntry(date: Date(timeIntervalSince1970: 1_900_000_000), cost: 100, attachments: ["a.pdf"])
+        var entry = MaintenanceEntry(date: date, cost: 100, attachments: ["a.pdf"])
         #expect(first.garage.save(entry, adding: [PendingAttachment(data: Data([1, 2]), fileName: "a.pdf")]))
-        #expect(first.garage.save(Expense(amount: 10, date: entry.date)))
 
         let second = TripController(store: store, settings: settings())
         #expect(second.garage.data.entries == [entry])
@@ -662,16 +661,18 @@ extension RitTests {
     }
 
     @Test func backupNeemtGarageEnBijlageMee() async throws {
-        let source = TripController(store: temporaryStore(), settings: settings())
-        source.garage.addDocument(PendingAttachment(data: Data([7, 8, 9]), fileName: "polis.pdf"), name: "Polis")
-        var glovebox = source.garage.data.glovebox
+        let sourceStore = temporaryStore()
+        var glovebox = Glovebox()
         glovebox.oil = "5W-30"
-        source.garage.save(glovebox)
+        glovebox.documents = [Glovebox.Document(name: "Polis", fileName: "polis.pdf")]
+        try sourceStore.save(garage: GarageData(glovebox: glovebox))
+        try sourceStore.save(document: Data([7, 8, 9]), name: "polis.pdf")
+        let source = TripController(store: sourceStore, settings: settings())
         let file = try await source.backupFile()
 
         let store = temporaryStore()
+        try store.save(garage: GarageData(expenses: [Expense(amount: 5, date: Date())]))
         let target = TripController(store: store, settings: settings())
-        target.garage.save(Expense(amount: 5, date: Date()))
         let (backup, _) = try await target.inspect(backup: file)
         #expect(target.garage.newItems(in: backup) == 1)
         #expect(target.apply(backup))
@@ -683,14 +684,39 @@ extension RitTests {
         #expect(target.garage.newItems(in: backup) == 0)
     }
 
-    @Test func bijlageUitBackupBlijftBinnenDeMap() {
-        let controller = TripController(store: temporaryStore(), settings: settings())
-        var glovebox = Glovebox()
-        glovebox.documents = [Glovebox.Document(name: "Raar", fileName: "../garage.json")]
-        let backup = Backup(createdAt: Date(), trips: [], refuels: [], car: nil, routes: [:], photo: nil,
-                            garage: GarageData(glovebox: glovebox), documents: ["../garage.json": Data([0])])
-        #expect(controller.apply(backup))
-        #expect(TripController(store: controller.garage.store, settings: settings()).garage.data.glovebox.documents.count == 1)
+    /// Reizen, uitgaven en het handschoenenkastje zijn niet meer te zien, maar mogen nooit verdwijnen.
+    @Test func eerderIngevuldeGegevensBlijvenNaOpslaanEnTerugzetten() async throws {
+        let store = temporaryStore()
+        try FileManager.default.createDirectory(at: store.folder, withIntermediateDirectories: true)
+        let journeys = #"[{"id":"00000000-0000-0000-0000-000000000021","name":"Proefreis","tripIDs":["00000000-0000-0000-0000-000000000022"],"addedCosts":["00000000-0000-0000-0000-000000000023"],"excludedCosts":["00000000-0000-0000-0000-000000000024"]}]"#
+        let garage = #"{"entries":[],"expenses":[{"id":"00000000-0000-0000-0000-000000000023","name":"Vignet","kind":"vignette","amount":12.4,"date":800000000,"repeats":"yearly","endDate":900000000}],"glovebox":{"frontNormal":2.3,"rearNormal":2.1,"frontLoaded":2.5,"rearLoaded":2.9,"oil":"5W-30","tireSize":"185/65 R15","assistanceName":"Voorbeeld Wegenhulp","assistancePhone":"0800 0000","insurer":"Voorbeeld","policyNumber":"VB-000000","documents":[{"id":"00000000-0000-0000-0000-000000000025","name":"Polis","fileName":"polis.pdf"}]}}"#
+        try Data(journeys.utf8).write(to: store.folder.appending(path: "reizen.json"))
+        try Data(garage.utf8).write(to: store.folder.appending(path: "garage.json"))
+        try store.save(document: Data([4, 5]), name: "polis.pdf")
+        let expectedJourneys = try JSONDecoder().decode([Journey].self, from: Data(journeys.utf8))
+        let expected = try JSONDecoder().decode(GarageData.self, from: Data(garage.utf8))
+
+        let controller = TripController(store: store, settings: settings())
+        #expect(controller.journeys == expectedJourneys)
+        #expect(controller.garage.data == expected)
+        // Een nieuwe beurt schrijft garage.json opnieuw.
+        let entry = MaintenanceEntry(date: Date(timeIntervalSince1970: 1_780_000_000))
+        #expect(controller.garage.save(entry))
+        let reloaded = TripController(store: store, settings: settings())
+        #expect(reloaded.garage.data.expenses == expected.expenses)
+        #expect(reloaded.garage.data.glovebox == expected.glovebox)
+
+        let file = try await reloaded.backupFile()
+        let emptyStore = temporaryStore()
+        let target = TripController(store: emptyStore, settings: settings())
+        let (backup, _) = try await target.inspect(backup: file)
+        #expect(target.apply(backup))
+        let restored = TripController(store: emptyStore, settings: settings())
+        #expect(restored.journeys == expectedJourneys)
+        #expect(restored.garage.data.expenses == expected.expenses)
+        #expect(restored.garage.data.glovebox == expected.glovebox)
+        #expect(restored.garage.data.entries == [entry])
+        #expect((try? Data(contentsOf: restored.garage.url(of: "polis.pdf"))) == Data([4, 5]))
     }
 
     @Test func kilometermeldingKomtMaarEenKeer() {
@@ -772,26 +798,11 @@ extension RitTests {
         controller.add(drive(600))
         #expect(sent == 0)
     }
-
-    @Test func metTankpasTeltBrandstofNietAlsJouwKosten() throws {
-        let store = temporaryStore()
-        let first = TripController(store: store, settings: settings())
-        first.save(companyCar())
-        first.save(Refuel(date: Date(), liters: 30, total: 60))
-        let controller = TripController(store: store, settings: settings())
-        let month = try #require(StatsPeriod.month.interval(now: Date(), calendar: .current))
-        let summary = CarCosts.summary(trips: controller.trips, refuels: controller.refuels, garage: GarageData(),
-                                       interval: month, now: Date(), calendar: .current, fuelByCard: controller.car.paysFuelByCard)
-        #expect(summary.total == 0)
-        // De tankbeurt zelf blijft gewoon staan.
-        #expect(controller.refuels.first?.total == 60)
-    }
 }
 
-/// Verzameld wat er gepland werd, zodat de test geen echte meldingen nodig heeft.
+/// Verzameld wat er gemeld werd, zodat de test geen echte meldingen nodig heeft.
 @MainActor
 private final class Recorder {
-    var reminders: [[String]] = []
     var news: [String] = []
 }
 
@@ -871,58 +882,13 @@ private func rdw(apk: String, failing: String? = nil) -> @Sendable (URL) async t
     }
 }
 
-@MainActor
-@Suite(.serialized) struct ParkeerTests {
-    private func drive(_ controller: TripController) {
-        let now = Date()
-        controller.start(TripStart())
-        controller.receive([GeoSample(time: now, latitude: 52, longitude: 5, accuracy: 5, speed: 0)])
-        controller.finish(odometer: nil, consumption: nil, price: nil)
-    }
-
-    @Test func ontstaatBijAfrondenEnVervaltBijEenNieuweRit() {
-        let store = temporaryStore()
-        let app = TripController(store: store, settings: settings())
-        let recorder = Recorder()
-        app.parking.plan = { recorder.reminders.append($0.map(\.id)) }
-        drive(app)
-        #expect(app.parking.current?.tripID == app.trips.first?.id)
-
-        var parking = app.parking.current!
-        parking.level = "2"
-        parking.expiresAt = Date().addingTimeInterval(3600)
-        #expect(app.parking.save(parking))
-        #expect(app.parking.setPhoto(Data([1, 2, 3])))
-        #expect(recorder.reminders.last == Parking.reminderIDs)
-
-        let reopened = TripController(store: store, settings: settings()).parking
-        #expect(reopened.current?.level == "2")
-        #expect(reopened.photo() == Data([1, 2, 3]))
-        let photo = store.folder.appending(path: reopened.current?.photoFile ?? "")
-
-        app.start(TripStart())
-        #expect(app.parking.current == nil)
-        #expect(recorder.reminders.last == [])
-        #expect(!FileManager.default.fileExists(atPath: photo.path))
-        #expect(TripController(store: store, settings: settings()).parking.current == nil)
-    }
-
-    @Test func zonderPlekGeenParkeerplek() {
-        let app = TripController(store: temporaryStore(), settings: settings())
-        app.start(TripStart())
-        app.finish(odometer: nil, consumption: nil, price: nil)
-        #expect(app.parking.current == nil)
-    }
-}
-
 extension RitTests {
     @Test func reizenBlijvenBewaardEnKomenTerugUitDeBackup() async throws {
-        let source = TripController(store: temporaryStore(), settings: settings())
-        var journey = Journey(name: "Wintersport", tripIDs: [UUID()])
-        #expect(source.save(journey))
-        journey.name = "Skivakantie"
-        #expect(source.save(journey))
-        #expect(TripController(store: source.garage.store, settings: settings()).journeys == [journey])
+        let sourceStore = temporaryStore()
+        let journey = Journey(name: "Skivakantie", tripIDs: [UUID()])
+        try sourceStore.save(journeys: [journey])
+        let source = TripController(store: sourceStore, settings: settings())
+        #expect(source.journeys == [journey])
         let file = try await source.backupFile()
 
         let store = temporaryStore()
@@ -933,29 +899,26 @@ extension RitTests {
         #expect(TripController(store: store, settings: settings()).journeys == [journey])
         let (_, again) = try await target.inspect(backup: file)
         #expect(again.newJourneys == 0)
-
-        target.delete(journey)
-        #expect(TripController(store: store, settings: settings()).journeys.isEmpty)
     }
 
     @Test func samenvoegenEnSplitsenHoudenDeRitInDeReis() async throws {
         let store = temporaryStore()
-        let controller = TripController(store: store, settings: settings())
         let start = Date(timeIntervalSince1970: 1_780_000_000)
         let first = try drivenTrip(startingAt: start, latitude: 50, in: store)
         let second = try drivenTrip(startingAt: start.addingTimeInterval(3600), latitude: 50.27, in: store)
+        // Alleen de tweede rit zit in de reis: na samenvoegen hoort de samengevoegde rit erbij.
+        try store.save(journeys: [Journey(name: "Wintersport", tripIDs: [second.id])])
+        let controller = TripController(store: store, settings: settings())
         controller.add(first)
         controller.add(second)
-        // Alleen de tweede rit zit in de reis: na samenvoegen hoort de samengevoegde rit erbij.
-        controller.save(Journey(name: "Wintersport", tripIDs: [second.id]))
         #expect(await controller.merge(first, second))
-        #expect(controller.journeys[0].trips(in: controller.trips).map(\.id) == [first.id])
+        #expect(controller.journeys[0].tripIDs.contains(first.id))
 
         let merged = try #require(controller.trips.first)
         #expect(await controller.split(merged, at: start.addingTimeInterval(900)))
         let reloaded = TripController(store: store, settings: settings())
         #expect(reloaded.trips.count == 2)
-        #expect(reloaded.journeys[0].trips(in: reloaded.trips).count == 2)
+        #expect(Set(reloaded.trips.map(\.id)).isSubset(of: reloaded.journeys[0].tripIDs))
     }
 
     @Test func rapportVanZestigRittenGeeftEenPDFVanMeerdereBladzijden() throws {
@@ -1071,5 +1034,63 @@ private func portalZip(_ files: [(name: String, content: String, method: Int)]) 
         controller.save(Refuel(date: filled, liters: 20))
         #expect(controller.fuelEstimate?.measuredAt == nil)
         #expect(controller.adoptFuel(.init(percent: 60, rangeKm: 450, readAt: measured)) == .refuelled(at: filled))
+    }
+
+    private func export(_ mileage: Int, _ time: String) throws -> PortalImport.Result {
+        func entry(_ name: String, _ value: String) -> String {
+            "{\"dataFieldName\":\"\(name)\",\"value\":\"\(value)\",\"timestampUtc\":\"\(time)\"}"
+        }
+        let entries = [entry("mileage", String(mileage)), entry("fuel_level_current_level", "40"), entry("iets_nieuws", "true")]
+        return try PortalImport.read(portalZip([("a.json", "{\"vin\":\"VERZONNENVIN00001\",\"Data\":[\(entries.joined(separator: ","))]}", 0)]))
+    }
+
+    @Test func importBewaartEnOverleeftHerstart() throws {
+        let store = temporaryStore()
+        let controller = TripController(store: store, settings: settings())
+        let found = try export(48_000, "2026-11-07T10:00:00Z")
+        let outcome = controller.importPortal(found.measurements, values: found.values)
+        #expect(outcome == .init(stored: true, odometer: .adopted, fuel: .adopted))
+        let reloaded = TripController(store: store, settings: settings())
+        #expect(reloaded.portalFields == controller.portalFields && reloaded.portalFields.count == 3)
+        #expect(reloaded.suggestedOdometer == 48_000)
+        #expect(reloaded.car.portalFuelPercent == 40)
+        // Onderhoud blijft zoals je het zelf invulde.
+        #expect(reloaded.car.serviceKm == nil)
+
+        // Een ouder en een leeg bestand veranderen niets.
+        let older = try export(47_000, "2026-10-01T10:00:00Z")
+        let second = reloaded.importPortal(older.measurements, values: older.values)
+        #expect(second.odometer == .lower(known: 48_000) && second.fuel == .older)
+        _ = reloaded.importPortal([], values: CarData())
+        #expect(reloaded.portalFields == controller.portalFields)
+        #expect(TripController(store: store, settings: settings()).portalFields == controller.portalFields)
+        #expect(reloaded.car == controller.car)
+
+        reloaded.clearPortalData()
+        #expect(reloaded.portalFields.isEmpty)
+        let cleared = TripController(store: store, settings: settings())
+        #expect(cleared.portalFields.isEmpty && cleared.suggestedOdometer == 48_000)
+    }
+
+    @Test func importWeigertEenLagereStand() throws {
+        let controller = TripController(store: temporaryStore(), settings: settings())
+        controller.save(Refuel(date: Date().addingTimeInterval(-7200), liters: 30, odometer: 50_000))
+        let found = try export(48_000, "2026-11-07T10:00:00Z")
+        #expect(controller.importPortal(found.measurements, values: found.values).odometer == .lower(known: 50_000))
+        #expect(controller.car.odometerReading == nil)
+        #expect(!controller.portalFields.isEmpty)
+    }
+
+    @Test func onleesbaarVolkswagenBestandLaatDeAppWerken() throws {
+        let store = temporaryStore()
+        try FileManager.default.createDirectory(at: store.folder, withIntermediateDirectories: true)
+        let file = store.folder.appending(path: "volkswagen.json")
+        try Data("kapot".utf8).write(to: file)
+        let controller = TripController(store: store, settings: settings())
+        #expect(controller.portalFields.isEmpty && controller.problem != nil)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        let found = try export(48_000, "2026-11-07T10:00:00Z")
+        #expect(controller.importPortal(found.measurements, values: found.values).stored)
+        #expect(TripController(store: store, settings: settings()).portalFields.count == 3)
     }
 }

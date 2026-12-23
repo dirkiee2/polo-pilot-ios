@@ -10,11 +10,11 @@ extension TripController: UNUserNotificationCenterDelegate {
         UNUserNotificationCenter.current().delegate = self
     }
 
-    /// De testmelding, de herinneringen uit de garage, van de RDW, over parkeren en over de privégrens verschijnen ook met de app in beeld.
+    /// De testmelding, de herinneringen aan APK en onderhoud, van de RDW en over de privégrens verschijnen ook met de app in beeld.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                             withCompletionHandler completionHandler: @escaping @Sendable (UNNotificationPresentationOptions) -> Void) {
         let id = notification.request.identifier
-        let isReminder = id.hasPrefix(GarageReminders.idPrefix) || id.hasPrefix("parkeren") || id.hasPrefix("rdw")
+        let isReminder = id.hasPrefix(GarageReminders.idPrefix) || id.hasPrefix("rdw")
             || id.hasPrefix("privegrens")
         completionHandler(id == Announcer.testID || isReminder ? [.banner, .sound] : [])
     }

@@ -17,36 +17,6 @@ private func trip(_ days: Double, km: Double = 100, purpose: TripPurpose = .pers
 }
 
 @Suite struct Reizen {
-    @Test func kostenVolgenDePeriodeEnDeKeuze() {
-        let out = trip(0), back = trip(3)
-        var journey = Journey(name: "Wintersport", tripIDs: [out.id, back.id])
-        let inside = Refuel(date: t + 86_400, liters: 30, total: 60)
-        let unknown = Refuel(date: t + 2 * 86_400, liters: 30)
-        let later = Refuel(date: t + 10 * 86_400, liters: 30, total: 99)
-        let vignette = Expense(kind: .vignette, amount: 12, date: t - 5 * 86_400)
-        let wash = Expense(kind: .wash, amount: 11, date: t + 86_400)
-        let toll = Expense(kind: .toll, amount: 8, date: t + 86_400)
-        func summary() -> JourneySummary {
-            JourneySummary(journey, trips: [back, out], refuels: [inside, unknown, later], expenses: [vignette, wash, toll], calendar: utc)
-        }
-        #expect(summary().trips.map(\.id) == [out.id, back.id])
-        #expect(summary().km == 200)
-        #expect(summary().fuelPaid == 60)
-        #expect(summary().refuelsWithoutAmount == 1)
-        #expect(summary().expenses == [toll])
-
-        let period = journey.period(trips: [out, back], calendar: utc)
-        #expect(journey.offers(vignette.id, date: vignette.date, period: period, calendar: utc))
-        #expect(!journey.offers(later.id, date: later.date, period: period, calendar: utc))
-        journey.set(vignette.id, date: vignette.date, included: true, period: period)
-        journey.set(inside.id, date: inside.date, included: false, period: period)
-        #expect(summary().total == 20)
-        #expect(summary().fuelPaid == 0)
-        journey.set(inside.id, date: inside.date, included: true, period: period)
-        #expect(journey.excludedCosts.isEmpty)
-        #expect(journey.addedCosts == [vignette.id])
-    }
-
     @Test func samenvoegenEnSplitsenNemenDeReisMee() {
         let a = UUID(), b = UUID(), c = UUID()
         var journey = Journey(name: "A", tripIDs: [b, c])
@@ -61,7 +31,7 @@ private func trip(_ days: Double, km: Double = 100, purpose: TripPurpose = .pers
         let json = #"{"id":"00000000-0000-0000-0000-000000000001"}"#
         let journey = try JSONDecoder().decode(Journey.self, from: Data(json.utf8))
         #expect(journey.tripIDs.isEmpty && journey.name.isEmpty)
-        #expect(journey.period(trips: [], calendar: utc) == nil)
+        #expect(journey.addedCosts.isEmpty && journey.excludedCosts.isEmpty)
     }
 
     @Test func terugzettenVoegtSamenOpIdEnVolgtSamengevoegdeRitten() {
@@ -89,8 +59,8 @@ private func trip(_ days: Double, km: Double = 100, purpose: TripPurpose = .pers
 }
 
 @Suite struct Filteren {
-    private func apply(_ filter: TripFilter, _ trips: [Trip], places: [KnownPlace] = [], journeys: [Journey] = []) -> [UUID] {
-        filter.apply(to: trips, places: places, journeys: journeys, now: t, calendar: utc).map(\.id)
+    private func apply(_ filter: TripFilter, _ trips: [Trip], places: [KnownPlace] = []) -> [UUID] {
+        filter.apply(to: trips, places: places, now: t, calendar: utc).map(\.id)
     }
 
     @Test func zoektZonderHoofdlettersEnAccenten() {
@@ -114,7 +84,7 @@ private func trip(_ days: Double, km: Double = 100, purpose: TripPurpose = .pers
         #expect(!filter.isActive)
     }
 
-    @Test func soortPeriodeEnReis() {
+    @Test func soortEnPeriode() {
         let now = trip(0, purpose: .business), lastYear = trip(-365), older = trip(-900)
         let all = [now, lastYear, older]
         var filter = TripFilter(now: t)
@@ -129,43 +99,17 @@ private func trip(_ days: Double, km: Double = 100, purpose: TripPurpose = .pers
         filter.to = lastYear.startedAt
         #expect(apply(filter, all) == [now.id, lastYear.id])
         filter.period = .all
-        let journey = Journey(name: "A", tripIDs: [older.id])
-        filter.journeyID = journey.id
-        #expect(apply(filter, all, journeys: [journey]) == [older.id])
-        #expect(apply(filter, all).isEmpty)
+        #expect(apply(filter, all) == [now.id, lastYear.id, older.id])
     }
 }
 
+/// Hoogtes worden niet meer getoond, maar wel opgenomen en bewaard.
 @Suite struct Hoogte {
     private func route(_ altitudes: [Double?]) -> Route {
         Route(points: altitudes.enumerated().map { index, altitude in
             RoutePoint(time: t + Double(index), latitude: 47 + Double(index) * 0.001, longitude: 11, speed: nil,
                        startsSegment: index == 0, altitude: altitude)
         })
-    }
-
-    @Test func kleineSchommelingenTellenNiet() {
-        let profile = ElevationProfile(routes: [route([500, 505, 498, 506, 500])])
-        #expect(profile.climb == 0 && profile.descent == 0)
-        let hill = ElevationProfile(routes: [route([500, 506, 512, 560, 555, 520])])
-        #expect(hill.climb == 60)
-        #expect(hill.descent == 40)
-        #expect(!hill.isPartial)
-        #expect((hill.samples.last?.km ?? 0) > 0.5)
-    }
-
-    @Test func zonderHoogteIsHetOnbekend() {
-        let profile = ElevationProfile(routes: [route([nil, nil, nil])])
-        #expect(profile.climb == nil && profile.samples.isEmpty)
-        #expect(ElevationProfile(routes: [route([500, nil, 600])]).isPartial)
-    }
-
-    @Test func aantalPuntenIsBegrensdEnTopBlijft() {
-        var altitudes: [Double?] = (0..<5000).map { Double($0 % 7) }
-        altitudes[2500] = 2000
-        let profile = ElevationProfile(routes: [route(altitudes)], limit: 100)
-        #expect(profile.samples.count <= 100)
-        #expect(profile.samples.contains { $0.meters == 2000 })
     }
 
     @Test func routebestandBewaartHoogteEnLeestOudeRegels() {

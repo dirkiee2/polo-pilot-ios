@@ -21,7 +21,7 @@ enum Demo {
         }
         let now = Date()
         var active: ActiveTrip?
-        if ["rit", "waarschuwing", "pauze", "auto-rijdt"].contains(screen) { active = trip(now: now, low: screen == "waarschuwing") }
+        if ["rit", "waarschuwing", "pauze", "auto-rijdt", "ritten-rijdt"].contains(screen) { active = trip(now: now, low: screen == "waarschuwing") }
         if screen == "pauze" { active?.pause(at: now.addingTimeInterval(-600)) }
         if screen == "auto-leeg" { return }
         var car = Car()
@@ -37,7 +37,7 @@ enum Demo {
         let isLease = screen == "leaseauto" || screen == "rapport-lease"
         if isLease {
             car.availableFrom = now.addingTimeInterval(-500 * 86_400)
-            (car.isCompanyCar, car.tracksPersonalLimit, car.hasFuelCard) = (true, true, true)
+            (car.isCompanyCar, car.tracksPersonalLimit) = (true, true)
         }
         if screen == "auto-volkswagen" {
             car.portalFuelPercent = 62
@@ -45,27 +45,13 @@ enum Demo {
             car.portalFuelReadAt = now.addingTimeInterval(-7200)
         }
         controller.save(car)
-        // Altijd zetten, net als het thema.
-        controller.settings.destination = screen == "omrijden" ? destination : nil
-        // Het tankformulier opent met een verzonnen bon.
-        if screen == "bon" { controller.showsRefuel = true }
+        if screen == "getankt" { controller.showsRefuel = true }
         controller.garage.loadDemo(garage(now: now))
         controller.vehicle.loadDemo(vehicle(now: now))
-        controller.parking.loadDemo(["auto", "auto-onder", "parkeren"].contains(screen) ? parking(now: now) : nil)
+        controller.loadDemo(portalFields: screen == "autodata" ? portalFields(now: now) : [])
         // Alleen in het geheugen, zodat de andere schermen van een vorige start niets overhouden.
         let showsPlaces = screen == "plekken" || screen == "nakijken"
         var all = trips(now: now) + (showsPlaces ? placeTrips(now: now) : [])
-        var journeys: [Journey] = []
-        var extraRoutes: [UUID: [RoutePoint]] = [:]
-        if screen == "reizen" || screen == "reis" {
-            let back = returnTrip(now: now)
-            // Het vignet is voor vertrek gekocht en daarom zelf aangezet.
-            let vignette = controller.garage.data.expenses.filter { $0.kind == .vignette }.map(\.id)
-            journeys = [Journey(name: "Wintersport", tripIDs: [all[0].id, back.id], addedCosts: vignette),
-                        Journey(name: "Klus Amersfoort", tripIDs: [all[1].id])]
-            extraRoutes[back.id] = returnRoute(now: now)
-            all.append(back)
-        }
         if screen == "auto-volkswagen" {
             // Een korte rit na de meting, zodat de herkomst ook de gereden kilometers noemt.
             var drive = Trip(startedAt: now.addingTimeInterval(-3600))
@@ -73,11 +59,9 @@ enum Demo {
             drive.gpsMeters = 12_000
             all.append(drive)
         }
-        // Zonder tankbeurten staan de prijzen en de kaart op de schermafdruk in beeld.
-        let fills = ["tanken-kaart", "tanken-grens", "omrijden"].contains(screen) ? [] : refuels(now: now)
         if isLease { all = leaseTrips(now: now) }
-        controller.loadDemo(active: active, trips: all.sorted { $0.startedAt > $1.startedAt }, refuels: fills,
-                            route: route(now: now), places: showsPlaces ? places : [], journeys: journeys, extraRoutes: extraRoutes)
+        controller.loadDemo(active: active, trips: all.sorted { $0.startedAt > $1.startedAt }, refuels: refuels(now: now),
+                            route: route(now: now), places: showsPlaces ? places : [])
     }
 
     static func trip(now: Date, low: Bool) -> ActiveTrip {
@@ -144,25 +128,6 @@ enum Demo {
         }
     }
 
-    /// De terugweg van de lange rit, voor de reis.
-    static func returnTrip(now: Date) -> Trip {
-        var trip = Trip(startedAt: now.addingTimeInterval(-86_400), startOdometer: 47_512)
-        trip.endedAt = trip.startedAt.addingTimeInterval(4.5 * 3600)
-        trip.endOdometer = 47_924
-        trip.start = Place(latitude: 50.09, longitude: 8.6, address: "Musterstraße 2, Frankfurt")
-        trip.end = Place(latitude: 52.06, longitude: 5.11, address: "Voorbeeldstraat 1, Utrecht")
-        return trip
-    }
-
-    static func returnRoute(now: Date) -> [RoutePoint] {
-        let points = route(now: now)
-        return points.indices.map { index in
-            var point = points[points.count - 1 - index]
-            point.time = now.addingTimeInterval(-86_400 + points[index].time.timeIntervalSince(points[0].time))
-            return point
-        }
-    }
-
     /// Grove lijn van Utrecht naar Frankfurt, met een halfuur pauze.
     static func route(now: Date) -> [RoutePoint] {
         let stops: [(Double, Double)] = [(52.06, 5.11), (52.00, 5.95), (51.86, 6.20), (51.53, 6.87), (50.96, 7.06), (50.78, 7.27),
@@ -173,7 +138,7 @@ enum Demo {
             for step in 0..<40 {
                 let part = Double(step) / 40, index = Double(leg * 40 + step)
                 let driven = index * 46
-                // Verzonnen heuvels, voor het hoogteprofiel.
+                // Verzonnen heuvels, zodat de route ook hoogtes heeft.
                 let hill: Double = 160 * max(0, sin(index / 23))
                 let altitude: Double = 10 + index * 0.9 + hill
                 points.append(RoutePoint(time: start.addingTimeInterval(driven < 7000 ? driven : driven + 1500),
@@ -185,57 +150,32 @@ enum Demo {
         return points
     }
 
-    /// Verzonnen scan van een bon, met een onzeker veld.
-    static func receipt(now: Date) -> Receipt {
-        Receipt(liters: 31.2, pricePerLiter: 1.789, total: 55.82, date: now.addingTimeInterval(-86_400), station: "Shell",
-                uncertain: [.date])
-    }
-
     /// Verzonnen gegevens uit het portaal van Volkswagen.
-    static func carData(now: Date) -> CarData {
+    static func portalFields(now: Date) -> [PortalField] {
         let measured = now.addingTimeInterval(-7200)
-        func reading(_ value: Int) -> CarData.Reading { CarData.Reading(value, at: measured) }
-        return CarData(odometer: reading(48_600), fuelPercent: reading(62), inspectionKm: reading(11_400),
-                       inspectionDays: reading(214), oilKm: reading(1200), oilDays: reading(40), rangeKm: reading(480))
+        return [
+            ("mileage", "48600"), ("mileage.unit", "km"), ("fuel_level_current_level", "62"),
+            ("cruising_range_combined", "480"), ("cruising_range_primary_engine", "480"),
+            ("maintenance_interval_distance_until_inspection", "-11400"), ("maintenance_interval__time_until_inspection", "-214"),
+            ("maintenance_interval_distance_until_oil_change", "-1200"), ("maintenance_interval__time_until_oil_change", "-40"),
+            ("short_term.average_fuel_consumption", "5.4"), ("long_term.average_fuel_consumption", "5.8"),
+            ("short_term.average_speed", "64"), ("short_term.distance", "212"), ("driving_mode_state", "normal"),
+            ("oil_level_warning", "false"), ("washer_fluid_warning", "false"), ("tyre_pressure_warning", "false"),
+            ("door_lock_status.front_left", "locked"), ("door_open_status.front_left", "false"), ("window_open_status.front_left", "false"),
+            ("trunk_open_status", "false"), ("parking_brake_state", "true"), ("parking_light_state", "off"),
+            ("outside_temperature", "7.5"), ("report_reason", "ignition_off"),
+        ].map { PortalField(name: $0.0, value: $0.1, measuredAt: measured) }
     }
 
-    static let destination = Place(latitude: 47.000, longitude: 11.500, address: "Voorbeeldplein 1, Brenner")
-
-    /// Verzonnen omwegen, zodat de vergelijking zonder netwerk te zien is.
-    static var detourOptions: [DetourRanking.Option] {
-        let extra: [(km: Double, minutes: Double)] = [(6, 9), (0.4, 1), (11, 14)]
-        let chosen = [borderStations[0], borderStations[2], borderStations[0]]
-        return extra.indices.map { index in
-            var station = chosen[index]
-            if index == 2 { (station.id, station.name, station.price) = ("at-3", "Tankstelle Beispiel", 1.629) }
-            return DetourRanking.Option(station: station, viaKm: 60 + extra[index].km, viaMinutes: 45 + extra[index].minutes,
-                                        directKm: 60, directMinutes: 45)
-        }
-    }
-
-    /// Verzonnen onderhoud, uitgaven en papieren.
+    /// Verzonnen onderhoud.
     static func garage(now: Date) -> GarageData {
         func ago(_ days: Double) -> Date { now.addingTimeInterval(-days * 86_400) }
-        var glovebox = Glovebox()
-        (glovebox.frontNormal, glovebox.rearNormal, glovebox.frontLoaded, glovebox.rearLoaded) = (2.3, 2.1, 2.5, 2.9)
-        glovebox.oil = "5W-30"
-        glovebox.tireSize = "185/65 R15"
-        glovebox.assistanceName = "Voorbeeld Wegenhulp"
-        glovebox.assistancePhone = "0800 0000"
-        glovebox.insurer = "Voorbeeld Verzekeringen"
-        glovebox.policyNumber = "VB-000000"
-        glovebox.documents = [Glovebox.Document(name: "Polisblad", fileName: "demo.pdf")]
         return GarageData(entries: [
             MaintenanceEntry(date: ago(40), kind: .tires, odometer: 46_300, cost: 89, garage: "Garage Voorbeeld",
                              note: "Winterbanden gemonteerd", treadDepths: [5.5, 5.4, 3.8, 3.9]),
             MaintenanceEntry(date: ago(150), kind: .service, odometer: 44_900, cost: 245, garage: "Garage Voorbeeld", note: "Olie en filters"),
             MaintenanceEntry(date: ago(320), kind: .inspection, odometer: 40_100, cost: 39.5, garage: "Garage Voorbeeld"),
-        ], expenses: [
-            Expense(name: "Autoverzekering", kind: .insurance, amount: 48.2, date: ago(400), repeats: .monthly),
-            Expense(name: "Wegenbelasting", kind: .tax, amount: 118, date: ago(400), repeats: .quarterly),
-            Expense(name: "Vignet Oostenrijk", kind: .vignette, amount: 12.4, date: ago(5)),
-            Expense(name: "Wasstraat", kind: .wash, amount: 11, date: ago(12)),
-        ], glovebox: glovebox)
+        ])
     }
 
     /// Verzonnen antwoord van de RDW, met een open en een herstelde terugroepactie.
@@ -262,12 +202,6 @@ enum Demo {
         ]
         details.recallsCheckedAt = now
         return details
-    }
-
-    static func parking(now: Date) -> Parking {
-        Parking(place: Place(latitude: 52.060, longitude: 5.110, address: "Voorbeeldstraat 1, Utrecht"),
-                parkedAt: now.addingTimeInterval(-40 * 60), level: "2", spot: "14", note: "Bij de lift",
-                expiresAt: now.addingTimeInterval(50 * 60))
     }
 
     static func refuels(now: Date) -> [Refuel] {

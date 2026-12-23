@@ -39,7 +39,7 @@ enum Attachments {
     }
 }
 
-/// Onderhoud, uitgaven en handschoenenkastje, met hun bijlagen.
+/// Onderhoud met bijlagen. Eerder ingevulde uitgaven en papieren blijven bewaard.
 @MainActor
 @Observable
 final class GarageController {
@@ -62,7 +62,7 @@ final class GarageController {
         do {
             data = try store.loadGarage()
         } catch {
-            problem = "De gegevens van de garage zijn onleesbaar. Het bestand is apart bewaard."
+            problem = "De gegevens over onderhoud zijn onleesbaar. Het bestand is apart bewaard."
             // Een onleesbare inhoud is al apart gezet. Elke andere fout kan later wel lukken.
             if !(error is DecodingError) { needsReload = true }
             logbook.log("leesfout garage", code: (error as NSError).code)
@@ -78,7 +78,7 @@ final class GarageController {
 
     func url(of fileName: String) -> URL { store.documentURL(fileName) }
 
-    // MARK: - Onderhoud en uitgaven
+    // MARK: - Onderhoud
 
     /// `added` zijn de nieuwe bijlagen. Bijlagen die niet meer bij de beurt horen, verdwijnen na het bewaren.
     @discardableResult
@@ -95,41 +95,6 @@ final class GarageController {
         var new = data
         new.entries.removeAll { $0.id == entry.id }
         if replace(new) { entry.attachments.forEach(store.deleteDocument) }
-    }
-
-    @discardableResult
-    func save(_ expense: Expense) -> Bool {
-        var new = data
-        new.expenses = (new.expenses.filter { $0.id != expense.id } + [expense]).sorted { $0.date > $1.date }
-        return replace(new)
-    }
-
-    func delete(_ expense: Expense) {
-        var new = data
-        new.expenses.removeAll { $0.id == expense.id }
-        replace(new)
-    }
-
-    // MARK: - Handschoenenkastje
-
-    @discardableResult
-    func save(_ glovebox: Glovebox) -> Bool {
-        var new = data
-        new.glovebox = glovebox
-        return replace(new)
-    }
-
-    @discardableResult
-    func addDocument(_ attachment: PendingAttachment, name: String) -> Bool {
-        var new = data
-        new.glovebox.documents.append(Glovebox.Document(name: name, fileName: attachment.fileName))
-        return replace(new, adding: [attachment])
-    }
-
-    func delete(_ document: Glovebox.Document) {
-        var new = data
-        new.glovebox.documents.removeAll { $0.id == document.id }
-        if replace(new) { store.deleteDocument(document.fileName) }
     }
 
     // MARK: - Terugzetten

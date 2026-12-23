@@ -113,6 +113,22 @@ Drie proeven bepalen wat hiervan doorgaat.
 
 ---
 
+## Fase 7: terug naar de kern
+De app was te uitgebreid geworden. Het doel is: zien welke ritten je hebt gereden en zoveel mogelijk over de auto zien.
+Een lange reis komt één keer per jaar voor en staat daarom achter één knop.
+
+- [x] **Twee tabbladen:** *Auto* en *Ritten*. De lopende rit is een eigen venster.
+- [x] **Op reis:** tankprijzen, omrijden, checklist en de instellingen voor onderweg op één scherm.
+- [x] **Alle gegevens van Volkswagen** op één scherm. Kilometerstand, tankinhoud en actieradius gaan meteen naar de auto.
+- [x] **Weggehaald:** stations vergelijken op je route, handschoenenkastje, parkeren, bon scannen, reizen met hoogteprofiel,
+  het kostenoverzicht en de schakelaar voor een tankpas. De tabbladen Rit, Garage en Tanken zijn vervallen.
+- **Ingevulde gegevens blijven.** Reizen, uitgaven, het handschoenenkastje met documenten en opgeslagen hoogtes blijven
+  op de iPhone en in back-ups. Ze zijn niet meer in de app te zien. Ook `parkeren.json` blijft staan.
+
+De fasen hierboven beschrijven wat toen is gebouwd, niet wat er nu in de app zit.
+
+---
+
 ## Beoordeling van het verbeterplan
 
 | Punt | Oordeel | Toelichting |

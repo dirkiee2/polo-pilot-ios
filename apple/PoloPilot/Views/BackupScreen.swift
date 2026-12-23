@@ -39,7 +39,7 @@ private struct AutoBackupSection: View {
         } header: {
             Text("Automatisch")
         } footer: {
-            Text("Na een rit of tankbeurt bewaart de app een back-up in de map die je kiest, bijvoorbeeld in iCloud Drive. De vorige versie blijft ook staan. Het bestand bevat je ritten, routes, reizen, vaste plekken, kenteken en garage, ook je documenten. Die zijn daar niet met Face ID beveiligd.")
+            Text("Na een rit of tankbeurt bewaart de app een back-up in de map die je kiest, bijvoorbeeld in iCloud Drive. De vorige versie blijft ook staan. Het bestand bevat je ritten, routes, vaste plekken, kenteken en onderhoud, ook je documenten. Die zijn daarin niet beveiligd. Ook eerder ingevulde reizen en kosten blijven erin staan.")
         }
     }
 }
@@ -64,7 +64,7 @@ private struct ManualBackupSection: View {
         } header: {
             Text("Zelf bewaren")
         } footer: {
-            Text("Hierin zitten je ritten, routes, reizen, tankbeurten, vaste plekken, je auto met kenteken en foto en je garage met documenten. Een rit die nog loopt, zit er niet in. Bewaar het bestand zelf, bijvoorbeeld in Bestanden.")
+            Text("Hierin zitten je ritten, routes, tankbeurten, vaste plekken, je auto met kenteken en foto en je onderhoud met documenten. Ook eerder ingevulde reizen en kosten. Een rit die nog loopt, zit er niet in. Bewaar het bestand zelf, bijvoorbeeld in Bestanden.")
         }
     }
 
@@ -116,7 +116,7 @@ private struct RestoreSection: View {
             Button("Zet terug") { apply(found.backup) }
             Button("Annuleer", role: .cancel) {}
         } message: { found in
-            Text(Self.summary(found.restore) + (found.newGarageItems == 0 ? "" : " Voor de garage: \(found.newGarageItems) erbij."))
+            Text(Self.summary(found.restore) + (found.newGarageItems == 0 ? "" : " Voor onderhoud, kosten en papieren: \(found.newGarageItems) erbij."))
         }
     }
 

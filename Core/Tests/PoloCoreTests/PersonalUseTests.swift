@@ -91,30 +91,11 @@ import Testing
         var car = old
         car.tracksPersonalLimit = true
         car.hasFuelCard = true
-        // Zonder auto van de zaak doen de andere twee niets.
-        #expect(!car.watchesPersonalLimit && !car.paysFuelByCard)
+        // Zonder auto van de zaak doet de bewaking niets.
+        #expect(!car.watchesPersonalLimit)
         car.isCompanyCar = true
-        #expect(car.watchesPersonalLimit && car.paysFuelByCard)
+        #expect(car.watchesPersonalLimit)
         #expect(try JSONDecoder().decode(Car.self, from: JSONEncoder().encode(car)) == car)
     }
 
-    @Test func metTankpasTellenTankbeurtenNietMee() {
-        let now = date(2030, 3, 20)
-        let month = calendar.dateInterval(of: .month, for: now)!
-        let trips = [trip(200, date(2030, 3, 2))]
-        let refuels = [Refuel(date: date(2030, 3, 3), liters: 30, total: 60), Refuel(date: date(2030, 3, 4), liters: 30)]
-        let garage = GarageData(expenses: [Expense(kind: .toll, amount: 10, date: date(2030, 3, 5))])
-        let own = CarCosts.summary(trips: trips, refuels: refuels, garage: garage, interval: month, now: now, calendar: calendar)
-        #expect(own.total == 70 && own.fuelIsIncomplete)
-        let card = CarCosts.summary(trips: trips, refuels: refuels, garage: garage, interval: month, now: now, calendar: calendar,
-                                    fuelByCard: true)
-        #expect(card.total == 10 && card.byCategory[.fuel] == nil && !card.fuelIsIncomplete)
-        #expect(card.perKm == 0.05)
-
-        let journey = Journey(name: "Proefreis", tripIDs: trips.map(\.id), addedCosts: refuels.map(\.id) + garage.expenses.map(\.id))
-        let summary = JourneySummary(journey, trips: trips, refuels: refuels, expenses: garage.expenses, calendar: calendar,
-                                     fuelByCard: true)
-        #expect(summary.fuelPaid == 60)
-        #expect(summary.total == 10)
-    }
 }

@@ -11,7 +11,6 @@ struct PoloPilotWidgetBundle: WidgetBundle {
         CarWidget()
         StartTripControl()
         RefuelControl()
-        ParkingControl()
     }
 }
 

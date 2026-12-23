@@ -14,10 +14,10 @@ struct TripStart {
 
 extension TripStart {
     /// Invoer uit de tekstvelden bij vertrek. `nil` als een ingevuld veld geen geldig getal is.
-    init?(purpose: TripPurpose, odometer: String, range: String, stop: String = "", stopName: String = "") {
-        let odometerValue = Dutch.whole(odometer), rangeValue = Dutch.decimal(range), stopValue = Dutch.decimal(stop)
-        guard odometer.isEmpty || odometerValue != nil, range.isEmpty || rangeValue != nil, stop.isEmpty || stopValue != nil else { return nil }
-        self.init(purpose: purpose, odometer: odometerValue, rangeKm: rangeValue, stopKm: stopValue, stopName: stopName.isEmpty ? nil : stopName)
+    init?(purpose: TripPurpose, odometer: String, range: String) {
+        let odometerValue = Dutch.whole(odometer), rangeValue = Dutch.decimal(range)
+        guard odometer.isEmpty || odometerValue != nil, range.isEmpty || rangeValue != nil else { return nil }
+        self.init(purpose: purpose, odometer: odometerValue, rangeKm: rangeValue)
     }
 }
 
@@ -51,6 +51,8 @@ final class TripController: NSObject {
             refreshWidget()
         }
     }
+    /// Wat er uit de bestanden van Volkswagen is bewaard.
+    private(set) var portalFields: [PortalField] = []
     private(set) var carPhoto: UIImage? { didSet { if carPhoto != oldValue { autoBackup.schedule() } } }
     private(set) var authorization: CLAuthorizationStatus
     private(set) var isPrecise = true
@@ -58,9 +60,8 @@ final class TripController: NSObject {
     var problem: String?
     /// De opdracht *Getankt* opent hiermee het tankvenster.
     var showsRefuel = false
-    /// De knoppen in het Bedieningspaneel openen hiermee de rit of de parkeerplek.
+    /// Opent het venster van de lopende rit, bijvoorbeeld vanuit het Bedieningspaneel.
     var showsTrip = false
-    var showsParking = false
     /// Tijdens het eerste laden is de stand voor de widgets nog niet compleet.
     private var isLoaded = false
     /// Ritten die uit een bestand komen, zijn niet net bewaard en geven dus geen melding.
@@ -74,7 +75,6 @@ final class TripController: NSObject {
     let autoBackup: AutoBackup
     let garage: GarageController
     let vehicle: VehicleService
-    let parking: ParkingController
     private let store: TripStore
     private let display: LiveTripDisplay
     private let announcer: Announcer
@@ -100,7 +100,6 @@ final class TripController: NSObject {
         display = LiveTripDisplay(announcer: announcer, logbook: logbook)
         garage = GarageController(store: store, logbook: logbook)
         vehicle = VehicleService(folder: store.folder)
-        parking = ParkingController(folder: store.folder)
         authorization = manager.authorizationStatus
         super.init()
         notifyLimit = { announcer.notify($0, $1, id: $2) }
@@ -149,9 +148,6 @@ final class TripController: NSObject {
                 showsTrip = true
             }
         case .refuel: showsRefuel = true
-        case .parking:
-            parking.reload()
-            showsParking = true
         }
     }
 
@@ -214,6 +210,7 @@ final class TripController: NSObject {
         read("De vaste plekken zijn onleesbaar. Het bestand is apart bewaard.") { places = try store.loadPlaces() }
         read("De reizen zijn onleesbaar. Het bestand is apart bewaard.") { journeys = try store.loadJourneys() }
         read("De gegevens van je auto zijn onleesbaar. Vul ze opnieuw in.") { car = try store.loadCar() ?? Car() }
+        read("De gegevens uit Volkswagen zijn onleesbaar. Het bestand is apart bewaard.") { portalFields = try store.loadPortalFields() }
         carPhoto = store.loadPhoto().flatMap(UIImage.init)
         // Een rit die al loopt, is nieuwer dan het bestand.
         if active == nil { read("De lopende rit is onleesbaar. Het bestand is apart bewaard.") { active = try store.loadActive() } }
@@ -247,7 +244,6 @@ final class TripController: NSObject {
         if let range = input.rangeKm { new.setRange(km: range, at: now) }
         new.setStop(km: input.stopKm, name: input.stopName, at: now)
         active = new
-        parking.clear()
         logbook.log("rit gestart")
         beginTracking()
         changed(force: true)
@@ -306,7 +302,6 @@ final class TripController: NSObject {
         // Eerst de rit veilig wegschrijven, daarna pas de lopende rit wissen.
         guard save(trips: updated) else { return false }
         trips = updated
-        parking.tripEnded(trip)
         logbook.log(event)
         close()
         Task { await fillAddresses() }
@@ -583,27 +578,13 @@ final class TripController: NSObject {
 
     // MARK: - Reizen
 
-    /// Voegt een reis toe of werkt hem bij.
-    @discardableResult
-    func save(_ journey: Journey) -> Bool {
-        var updated = journeys
-        if let index = updated.firstIndex(where: { $0.id == journey.id }) { updated[index] = journey } else { updated.append(journey) }
-        return replace(journeys: updated)
-    }
-
-    /// Alleen de bundel verdwijnt. De ritten en tankbeurten blijven.
-    func delete(_ journey: Journey) { replace(journeys: journeys.filter { $0.id != journey.id }) }
-
+    /// Reizen zijn niet meer te zien, maar een samengevoegde of gesplitste rit blijft bij zijn reis horen.
     private func extendJourneys(with new: UUID, ifContains old: [UUID]) -> Bool {
         var updated = journeys
         for index in updated.indices { updated[index].include(new, ifContains: old) }
-        return updated == journeys || replace(journeys: updated)
-    }
-
-    @discardableResult
-    private func replace(journeys list: [Journey]) -> Bool {
-        guard saveList({ try store.save(journeys: list) }) else { return false }
-        journeys = list
+        guard updated != journeys else { return true }
+        guard saveList({ try store.save(journeys: updated) }) else { return false }
+        journeys = updated
         return true
     }
 
@@ -625,8 +606,36 @@ final class TripController: NSObject {
 
     enum Adoption: Equatable { case adopted, lower(known: Int), older, failed }
 
+    /// Wat er na een import is gebeurd. `nil` bij een onderdeel dat ontbreekt of geen meetmoment heeft.
+    struct PortalOutcome: Equatable {
+        var stored = true
+        var odometer: Adoption?
+        var fuel: FuelAdoption?
+    }
+
+    /// Bewaart de metingen en neemt kilometerstand en tank meteen over. Onderhoud niet: dat vervangt wat je zelf invulde.
+    func importPortal(_ fields: [PortalField], values: CarData) -> PortalOutcome {
+        var outcome = PortalOutcome()
+        let merged = PortalData.merge(portalFields, with: fields)
+        if merged != portalFields {
+            outcome.stored = saveList { try store.save(portalFields: merged) }
+            if outcome.stored { portalFields = merged }
+        }
+        if let reading = values.odometer, let date = reading.measuredAt { outcome.odometer = adoptOdometer(reading.value, at: date) }
+        if let measurement = values.fuelMeasurement { outcome.fuel = adoptFuel(measurement) }
+        return outcome
+    }
+
+    /// Wat je al hebt overgenomen, blijft bij de auto staan.
+    func clearPortalData() {
+        guard save({ try store.deletePortalFields() }) else { return }
+        portalFields = []
+    }
+
     /// Alleen als de stand niet lager is dan wat je al noteerde.
     func adoptOdometer(_ km: Int, at date: Date) -> Adoption {
+        // Dezelfde stand nog eens uit een ouder bestand mag het moment niet terugzetten.
+        if car.odometerReading == km, let saved = car.odometerReadAt, saved >= date { return .adopted }
         let all = trips + (active.map { [$0.trip] } ?? [])
         if let last = CarEstimate.lastReading(trips: all, refuels: refuels, car: car) {
             guard km >= last.km else { return .lower(known: last.km) }
@@ -724,7 +733,6 @@ final class TripController: NSObject {
         logbook.log("app in beeld")
         reloadIfNeeded()
         garage.reloadIfNeeded()
-        parking.reload()
         planReminders()
         Task { await vehicle.checkIfDue(using: self) }
         autoBackup.retryIfNeeded()
@@ -999,18 +1007,16 @@ final class TripController: NSObject {
     }
 
     #if DEBUG
-    func loadDemo(active: ActiveTrip?, trips: [Trip], refuels: [Refuel], route: [RoutePoint], places: [KnownPlace],
-                  journeys: [Journey] = [], extraRoutes: [UUID: [RoutePoint]] = [:]) {
+    func loadDemo(portalFields: [PortalField]) { self.portalFields = portalFields }
+
+    func loadDemo(active: ActiveTrip?, trips: [Trip], refuels: [Refuel], route: [RoutePoint], places: [KnownPlace]) {
         self.active = active
         self.trips = trips
         self.refuels = refuels
         self.places = places
-        self.journeys = journeys
-        var routes = extraRoutes
-        if let id = trips.first?.id { routes[id] = route }
-        for (id, points) in routes {
+        if let id = trips.first?.id {
             store.deleteRoute(id)
-            try? store.append(route: points, to: id)
+            try? store.append(route: route, to: id)
         }
         if let active, let status { display.renew(status, tripID: active.trip.id, always: true) }
     }

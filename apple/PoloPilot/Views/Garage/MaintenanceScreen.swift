@@ -6,6 +6,8 @@ import SwiftUI
 struct MaintenanceScreen: View {
     @Environment(TripController.self) private var controller
     @Environment(GarageController.self) private var garage
+    @Environment(Settings.self) private var settings
+    @State private var isDenied = false
     @State private var sheet: Sheet?
     @State private var toDelete: MaintenanceEntry?
 
@@ -24,6 +26,7 @@ struct MaintenanceScreen: View {
             upcoming
             tires
             timeline
+            reminders
         }
         .nightBackground()
         .navigationTitle("Onderhoud")
@@ -70,6 +73,17 @@ struct MaintenanceScreen: View {
                 }
             }
             Button("Wijzig volgende beurt") { sheet = .next }
+        }
+    }
+
+    private var reminders: some View {
+        Section {
+            Toggle("Herinner mij aan APK en onderhoud", isOn: Binding(get: { settings.garageReminders }, set: { on in
+                Task { isDenied = !(await controller.setGarageReminders(on)) }
+            }))
+        } footer: {
+            Text(isDenied ? "Meldingen staan uit. Zet ze aan in Instellingen op je iPhone, bij Polo Pilot." : "Een melding om 10:00, ruim op tijd.")
+                .foregroundStyle(isDenied ? Color.warning : Color.muted)
         }
     }
 

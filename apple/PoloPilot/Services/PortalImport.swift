@@ -14,6 +14,8 @@ enum PortalImport {
         var unreadable = 0
         var tooLarge = 0
         var differentCars = false
+        /// Alle metingen uit de bestanden, om te bewaren.
+        var measurements: [PortalField] = []
     }
 
     /// Grenzen over alle bestanden samen, zodat het geheugen niet volloopt.
@@ -68,7 +70,8 @@ enum PortalImport {
         let found = PortalData.read(archives: archives)
         var seen: Set<String> = []
         return Result(values: found.values, files: names.filter { seen.insert($0).inserted }, fields: found.fieldNames,
-                      empty: found.empty, unreadable: found.unreadable, differentCars: found.differentCars)
+                      empty: found.empty, unreadable: found.unreadable, differentCars: found.differentCars,
+                      measurements: found.fields)
     }
 
     private static func data(at url: URL) throws -> Data {

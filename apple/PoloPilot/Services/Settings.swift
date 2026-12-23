@@ -27,10 +27,6 @@ final class Settings {
     /// Verstuurde meldingen over de privégrens, als "jaar-grens". Elk hooguit één keer.
     var sentLimitNotices: [String] { didSet { defaults.set(sentLimitNotices, forKey: "sentLimitNotices") } }
     var theme: AppTheme { didSet { defaults.set(theme.rawValue, forKey: "theme") } }
-    /// De laatst gekozen bestemming bij stations vergelijken, met de naam in `address`. Blijft op deze iPhone.
-    var destination: Place? {
-        didSet { defaults.set(destination.flatMap { try? JSONEncoder().encode($0) }, forKey: "destination") }
-    }
     var tankerkoenigKey: String { didSet { Keychain.save(tankerkoenigKey) } }
 
     init(defaults: UserDefaults = .standard) {
@@ -51,7 +47,6 @@ final class Settings {
         kmReminderDate = defaults.object(forKey: "kmReminderDate") as? Date
         sentLimitNotices = defaults.stringArray(forKey: "sentLimitNotices") ?? []
         theme = defaults.string(forKey: "theme").flatMap(AppTheme.init) ?? .dark
-        destination = defaults.data(forKey: "destination").flatMap { try? JSONDecoder().decode(Place.self, from: $0) }
         tankerkoenigKey = Keychain.load() ?? ""
     }
 

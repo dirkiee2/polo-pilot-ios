@@ -53,14 +53,11 @@ import Testing
     @Test func beginscherm() {
         let car = Car(), trips = Self.trips, refuels = Self.refuels, calendar = Self.calendar, now = Self.now
         measure("beginscherm, één opbouw") {
-            // Zelfde aanroepen als `CarScreen`: stand (body en tankmeter), tankmeter, verbruik, kosten en de maanden.
+            // Zelfde aanroepen als `CarScreen`: stand (body en tankmeter), tankmeter, verbruik en de maanden.
             _ = CarEstimate.odometer(trips: trips, refuels: refuels, now: now)
             let odometer = CarEstimate.odometer(trips: trips, refuels: refuels, now: now)
             _ = CarEstimate.fuel(refuels: refuels, odometer: odometer, tankLiters: car.tankLiters)
             _ = FuelLog.consumption(refuels)
-            let month = StatsPeriod.month.interval(now: now, calendar: calendar)
-            _ = Statistics(trips: [], refuels: refuels, interval: month, step: .day, calendar: calendar)
-            _ = FuelLog.costPerKm(FuelLog.consumption(refuels))
             _ = Statistics.recentMonths(trips, count: 6, now: now, calendar: calendar)
             _ = PlaceRules.label(trips.first?.end, in: Self.places)
         }

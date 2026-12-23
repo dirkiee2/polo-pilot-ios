@@ -12,45 +12,6 @@ private func day(_ month: Int, _ day: Int, year: Int = 2030, hour: Int = 12) -> 
     calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour))!
 }
 
-private func trip(_ date: Date, km: Double) -> Trip {
-    var trip = Trip(startedAt: date)
-    trip.endedAt = date + 3600
-    trip.gpsMeters = km * 1000
-    return trip
-}
-
-private let march = DateInterval(start: day(3, 1, hour: 0), end: day(4, 1, hour: 0))
-private let year = DateInterval(start: day(1, 1, hour: 0), end: day(1, 1, year: 2031, hour: 0))
-
-@Suite struct Kosten {
-    @Test func maandTeltAllesEnVerdeeltTerugkerendeKosten() {
-        let garage = GarageData(entries: [MaintenanceEntry(date: day(3, 4), cost: 200), MaintenanceEntry(date: day(2, 4), cost: 999)],
-                                expenses: [Expense(kind: .insurance, amount: 50, date: day(1, 15), repeats: .monthly),
-                                           Expense(kind: .tax, amount: 90, date: day(2, 1), repeats: .quarterly),
-                                           Expense(kind: .vignette, amount: 10, date: day(3, 2)),
-                                           Expense(kind: .insurance, amount: 120, date: day(4, 1), repeats: .yearly)])
-        let summary = CarCosts.summary(trips: [trip(day(3, 3), km: 500), trip(day(2, 3), km: 900)],
-                                       refuels: [Refuel(date: day(3, 5), liters: 30, total: 60), Refuel(date: day(3, 6), liters: 10)],
-                                       garage: garage, interval: march, now: day(3, 20), calendar: calendar)
-        #expect(summary.byCategory == [.fuel: 60, .maintenance: 200, .fixed: 80, .road: 10])
-        #expect(summary.total == 350)
-        #expect(summary.perKm == 0.7)
-        #expect(summary.fuelIsIncomplete)
-    }
-
-    @Test func jaarTeltAlleenBegonnenMaandenTotDeEinddatum() {
-        let garage = GarageData(expenses: [Expense(amount: 120, date: day(1, 1), repeats: .yearly),
-                                           Expense(amount: 5, date: day(11, 1, year: 2029), repeats: .monthly, endDate: day(2, 20)),
-                                           Expense(amount: 40, date: day(9, 1))])
-        let summary = CarCosts.summary(trips: [trip(day(1, 2), km: 99)], refuels: [], garage: garage, interval: year,
-                                       now: day(4, 10), calendar: calendar)
-        // Vier maanden van 10 en twee maanden van 5. September is nog niet geweest.
-        #expect(summary.total == 50)
-        #expect(summary.perKm == nil)
-        #expect(summary.bars.map(\.month) == [day(1, 1, hour: 0), day(2, 1, hour: 0), day(3, 1, hour: 0), day(4, 1, hour: 0)])
-    }
-}
-
 @Suite struct Herinneringen {
     private func car(apk: Date? = nil, km: Int? = nil, date: Date? = nil) -> Car {
         var car = Car()

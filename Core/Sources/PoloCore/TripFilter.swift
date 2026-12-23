@@ -38,24 +38,21 @@ public struct TripFilter: Equatable, Sendable {
     public var period = Period.all
     public var from: Date
     public var to: Date
-    public var journeyID: UUID?
 
     public init(now: Date = Date()) {
         from = now.addingTimeInterval(-30 * 86_400)
         to = now
     }
 
-    public var isActive: Bool { !words.isEmpty || purpose != nil || period != .all || journeyID != nil }
+    public var isActive: Bool { !words.isEmpty || purpose != nil || period != .all }
 
     /// Elk woord moet ergens voorkomen: in een adres, de naam van een vaste plek, de notitie of de afwijkende route.
-    public func apply(to trips: [Trip], places: [KnownPlace], journeys: [Journey], now: Date, calendar: Calendar) -> [Trip] {
+    public func apply(to trips: [Trip], places: [KnownPlace], now: Date, calendar: Calendar) -> [Trip] {
         let words = words
         let interval = period.interval(from: from, to: to, now: now, calendar: calendar)
-        let members = journeyID.map { id in Set(journeys.first { $0.id == id }?.tripIDs ?? []) }
         return trips.filter { trip in
             if let purpose, trip.purpose != purpose { return false }
             if let interval, !(interval.start <= trip.startedAt && trip.startedAt < interval.end) { return false }
-            if let members, !members.contains(trip.id) { return false }
             guard !words.isEmpty else { return true }
             var texts = [trip.note, trip.deviatingRoute ?? ""]
             for place in [trip.start, trip.end] {

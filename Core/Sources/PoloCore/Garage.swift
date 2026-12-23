@@ -56,45 +56,14 @@ public struct MaintenanceEntry: Codable, Identifiable, Equatable, Sendable {
     }
 }
 
-/// Een uitgave buiten de pomp en het onderhoud, eenmalig of terugkerend.
+/// Een uitgave buiten de pomp en het onderhoud. De app toont ze niet meer, maar bewaart wat je invulde.
 public struct Expense: Codable, Identifiable, Equatable, Sendable {
     public enum Kind: String, Codable, CaseIterable, Sendable {
         case insurance, tax, toll, vignette, parking, wash, other
-
-        public var label: String {
-            switch self {
-            case .insurance: "Verzekering"
-            case .tax: "Wegenbelasting"
-            case .toll: "Tol"
-            case .vignette: "Vignet"
-            case .parking: "Parkeren"
-            case .wash: "Wassen"
-            case .other: "Anders"
-            }
-        }
     }
 
     public enum Repeats: String, Codable, CaseIterable, Sendable {
         case none, monthly, quarterly, yearly
-
-        public var label: String {
-            switch self {
-            case .none: "Eenmalig"
-            case .monthly: "Elke maand"
-            case .quarterly: "Elk kwartaal"
-            case .yearly: "Elk jaar"
-            }
-        }
-
-        /// Over hoeveel maanden het bedrag wordt verdeeld. `nil` bij eenmalig.
-        public var months: Int? {
-            switch self {
-            case .none: nil
-            case .monthly: 1
-            case .quarterly: 3
-            case .yearly: 12
-            }
-        }
     }
 
     public var id: UUID
@@ -130,7 +99,7 @@ public struct Expense: Codable, Identifiable, Equatable, Sendable {
     }
 }
 
-/// Wat je bij pech of controle snel nodig hebt. Bewust zonder sleutelcode.
+/// Het vroegere handschoenenkastje. De app toont het niet meer, maar bewaart wat je invulde.
 public struct Glovebox: Codable, Equatable, Sendable {
     public struct Document: Codable, Identifiable, Equatable, Sendable {
         public var id: UUID
@@ -236,102 +205,6 @@ public enum Tread {
         if lowest < 1.6 { return .illegal }
         if lowest <= 2 { return .replace }
         return lowest <= 4 ? .replaceWinter : .fine
-    }
-}
-
-// MARK: - Kosten
-
-public enum CostCategory: String, CaseIterable, Sendable {
-    case fuel, maintenance, fixed, road, parking, other
-
-    public var label: String {
-        switch self {
-        case .fuel: "Brandstof"
-        case .maintenance: "Onderhoud"
-        case .fixed: "Verzekering en belasting"
-        case .road: "Tol en vignet"
-        case .parking: "Parkeren en wassen"
-        case .other: "Overig"
-        }
-    }
-
-    init(_ kind: Expense.Kind) {
-        self = switch kind {
-        case .insurance, .tax: .fixed
-        case .toll, .vignette: .road
-        case .parking, .wash: .parking
-        case .other: .other
-        }
-    }
-}
-
-public struct CostBar: Identifiable, Equatable, Sendable {
-    public var month: Date
-    public var category: CostCategory
-    public var amount: Double
-    public var id: String { "\(month.timeIntervalSince1970)-\(category.rawValue)" }
-}
-
-/// Alleen wat je zelf hebt ingevuld, zonder afschrijving.
-public struct CostSummary: Equatable, Sendable {
-    /// Onder dit aantal kilometers zegt een bedrag per kilometer niets.
-    public static let minimumKm = 100.0
-
-    public var total = 0.0
-    public var byCategory: [CostCategory: Double] = [:]
-    public var bars: [CostBar] = []
-    public var km = 0.0
-    public var perKm: Double? { km >= Self.minimumKm ? total / km : nil }
-    /// Van minstens één tankbeurt ontbreekt het bedrag.
-    public var fuelIsIncomplete = false
-}
-
-public enum CarCosts {
-    /// Kosten in een periode. Terugkerende uitgaven tellen per begonnen maand voor hun deel mee,
-    /// en niets telt mee vanaf morgen. Met `fuelByCard` zijn tankbeurten niet jouw kosten.
-    public static func summary(trips: [Trip], refuels: [Refuel], garage: GarageData, interval: DateInterval,
-                               now: Date, calendar: Calendar, fuelByCard: Bool = false) -> CostSummary {
-        var result = CostSummary()
-        var amounts: [Date: [CostCategory: Double]] = [:]
-        let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
-        func month(_ date: Date) -> Date { calendar.dateInterval(of: .month, for: date)?.start ?? date }
-        func inside(_ date: Date) -> Bool { interval.start <= date && date < interval.end && date < tomorrow }
-        func add(_ amount: Double, _ category: CostCategory, _ date: Date) {
-            amounts[month(date), default: [:]][category, default: 0] += amount
-        }
-
-        for refuel in refuels where !fuelByCard && inside(refuel.date) {
-            if let total = refuel.total { add(total, .fuel, refuel.date) } else { result.fuelIsIncomplete = true }
-        }
-        for entry in garage.entries where inside(entry.date) {
-            if let cost = entry.cost { add(cost, .maintenance, entry.date) }
-        }
-        for expense in garage.expenses {
-            guard let months = expense.repeats.months else {
-                if inside(expense.date) { add(expense.amount, CostCategory(expense.kind), expense.date) }
-                continue
-            }
-            let first = month(expense.date), last = expense.endDate.map(month)
-            var current = month(interval.start)
-            while current < interval.end && current < tomorrow {
-                if current >= first, last.map({ current <= $0 }) ?? true {
-                    add(expense.amount / Double(months), CostCategory(expense.kind), current)
-                }
-                guard let next = calendar.date(byAdding: .month, value: 1, to: current) else { break }
-                current = next
-            }
-        }
-
-        for (start, categories) in amounts.sorted(by: { $0.key < $1.key }) {
-            for category in CostCategory.allCases {
-                guard let amount = categories[category] else { continue }
-                result.bars.append(CostBar(month: start, category: category, amount: amount))
-                result.byCategory[category, default: 0] += amount
-                result.total += amount
-            }
-        }
-        result.km = trips.filter { interval.start <= $0.startedAt && $0.startedAt < interval.end }.reduce(0) { $0 + $1.distanceKm }
-        return result
     }
 }
 

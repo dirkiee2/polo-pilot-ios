@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Waar je in het tabblad Ritten heen kunt.
 enum LogRoute: Hashable {
-    case trip(UUID), check, review, journeys, journey(UUID), report
+    case trip(UUID), check, review, report
 }
 
 enum LogSection: Hashable { case trips, stats }
@@ -28,11 +28,14 @@ struct LogScreen: View {
                 }
             }
             .safeAreaBar(edge: .top) {
-                Picker("Onderdeel", selection: $section) {
-                    Text("Ritten").tag(LogSection.trips)
-                    Text("Statistiek").tag(LogSection.stats)
+                VStack(spacing: 8) {
+                    ActiveTripCard()
+                    Picker("Onderdeel", selection: $section) {
+                        Text("Ritten").tag(LogSection.trips)
+                        Text("Statistiek").tag(LogSection.stats)
+                    }
+                    .pickerStyle(.segmented)
                 }
-                .pickerStyle(.segmented)
                 .padding(.horizontal)
                 .padding(.bottom, 8)
             }
@@ -41,8 +44,6 @@ struct LogScreen: View {
                 switch route {
                 case .check: OdometerCheckScreen()
                 case .review: ReviewScreen()
-                case .journeys: JourneyListScreen()
-                case .journey(let id): JourneyDetail(id: id)
                 case .report: TaxReportScreen()
                 case .trip(let id):
                     // Na splitsen verandert de eindtijd. Dan beginnen de invoervelden en de kaart opnieuw.
@@ -58,10 +59,6 @@ struct LogScreen: View {
                 return !controller.trips.contains { $0.id == id }
             }
         }
-        // Een verwijderde reis mag niet als filter blijven hangen, dan lijkt de lijst leeg.
-        .onChange(of: controller.journeys) {
-            if let id = filter.journeyID, !controller.journeys.contains(where: { $0.id == id }) { filter.journeyID = nil }
-        }
         #if DEBUG
         .onAppear {
             switch Demo.screen {
@@ -72,8 +69,6 @@ struct LogScreen: View {
             case "zoeken":
                 filter.query = "utrecht"
                 filter.purpose = .business
-            case "reizen": path = [.journeys]
-            case "reis": if let id = controller.journeys.first?.id { path = [.journeys, .journey(id)] }
             case "rapport", "rapport-lease": path = [.report]
             default: break
             }
@@ -83,7 +78,7 @@ struct LogScreen: View {
 
     private var tripList: some View {
         let shown = filter.isActive
-            ? filter.apply(to: controller.trips, places: controller.places, journeys: controller.journeys, now: Date(), calendar: .current)
+            ? filter.apply(to: controller.trips, places: controller.places, now: Date(), calendar: .current)
             : controller.trips
         return List {
             reviewRow
@@ -94,9 +89,8 @@ struct LogScreen: View {
                         .font(.subheadline).foregroundStyle(Color.warning)
                 }
             }
-            if !filter.isActive, !controller.trips.isEmpty || !controller.journeys.isEmpty {
+            if !filter.isActive, !controller.trips.isEmpty {
                 Section {
-                    NavigationLink(value: LogRoute.journeys) { Label("Reizen", systemImage: "suitcase") }
                     NavigationLink(value: LogRoute.report) { Label("Belastingrapport", systemImage: "doc.text") }
                 }
             }

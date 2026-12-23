@@ -5,6 +5,8 @@ import SwiftUI
 struct StartSheet: View {
     @Environment(TripController.self) private var controller
     @Environment(\.dismiss) private var dismiss
+    /// Na het starten opent het beginscherm de rit, zodra dit venster dicht is.
+    let started: () -> Void
     @State private var purpose = TripPurpose.personal
     @State private var range = ""
     @State private var odometer = ""
@@ -48,6 +50,7 @@ struct StartSheet: View {
         Button {
             guard let input else { return }
             controller.start(input)
+            started()
             dismiss()
         } label: {
             Label("Start rit", systemImage: "play.fill")

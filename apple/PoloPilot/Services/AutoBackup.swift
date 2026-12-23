@@ -131,7 +131,7 @@ final class AutoBackup {
         case BackupError.newerVersion:
             failure = "De back-up in deze map komt uit een nieuwere versie. Werk de app eerst bij."
         case BackupFiles.Refusal.wouldEmpty:
-            failure = "Niet bijgewerkt: de back-up heeft ritten, tankbeurten of garagegegevens die de app nu niet heeft. De oude blijft bewaard."
+            failure = "Niet bijgewerkt: de back-up heeft ritten, tankbeurten of onderhoudsgegevens die de app nu niet heeft. De oude blijft bewaard."
         default:
             failure = "De back-up schrijven lukt niet. Kies de map opnieuw als dit zo blijft."
         }

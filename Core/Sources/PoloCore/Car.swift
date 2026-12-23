@@ -50,7 +50,7 @@ public struct Car: Codable, Equatable, Sendable {
     public var isCompanyCar = false
     /// Alleen bij een auto van de zaak: bewaak de 500 km privé per jaar.
     public var tracksPersonalLimit = false
-    /// Alleen bij een auto van de zaak: brandstof gaat via een tankpas.
+    /// Vroegere schakelaar voor een tankpas. Wordt niet meer gebruikt, maar blijft bewaard.
     public var hasFuelCard = false
     /// Tankinhoud (procent) en actieradius uit het portaal, met het meetmoment.
     public var portalFuelPercent: Int?
@@ -60,8 +60,6 @@ public struct Car: Codable, Equatable, Sendable {
     public init() {}
 
     public var watchesPersonalLimit: Bool { isCompanyCar && tracksPersonalLimit }
-    /// Brandstof is dan niet jouw kostenpost.
-    public var paysFuelByCard: Bool { isCompanyCar && hasFuelCard }
 
     /// De fabrieksopgave, maar alleen zolang het kenteken niet is gewijzigd.
     public var factory: Double? { factoryPlate == LicensePlate.normalized(plate) ? factoryConsumption : nil }

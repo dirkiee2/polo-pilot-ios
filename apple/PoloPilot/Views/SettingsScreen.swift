@@ -41,14 +41,6 @@ struct SettingsScreen: View {
                 } footer: {
                     Text("Systeem volgt de instelling van je iPhone. CarPlay en de rit op je toegangsscherm blijven donker.")
                 }
-                Section {
-                    Stepper("Pauze na \(Dutch.duration(Double(settings.breakMinutes) * 60))", value: $settings.breakMinutes, in: 30...180, step: 15)
-                    Stepper("Reserve \(settings.reserveKm) km", value: $settings.reserveKm, in: 20...150, step: 10)
-                } header: {
-                    Text("Onderweg")
-                } footer: {
-                    Text("Geldt ook meteen voor de lopende rit.")
-                }
                 restartSection
                 Section {
                     Toggle("Spreek meldingen uit", isOn: $settings.speaks)
@@ -63,19 +55,6 @@ struct SettingsScreen: View {
                     Text("Tijdens een rit verschijnt de stand vanzelf op het CarPlay-dashboard.")
                 } header: {
                     Text("CarPlay")
-                }
-                Section {
-                    Picker("Benzine", selection: $settings.grade) {
-                        ForEach(FuelGrade.allCases, id: \.self) { Text($0.label) }
-                    }
-                    SecureField("Tankerkönig-sleutel", text: $settings.tankerkoenigKey)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    Link("Vraag een gratis sleutel aan", destination: URL(string: "https://onboarding.tankerkoenig.de/")!)
-                } header: {
-                    Text("Tankprijzen")
-                } footer: {
-                    Text("De sleutel is alleen nodig voor Duitsland en blijft in de sleutelhanger van deze iPhone. In Oostenrijk en Italië zie je altijd E5-benzine.")
                 }
                 Section {
                     NavigationLink { BackupScreen() } label: { Label("Back-up", systemImage: "externaldrive") }
@@ -106,8 +85,6 @@ struct SettingsScreen: View {
             .navigationTitle("Instellingen")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Sluit", role: .close) { dismiss() } } }
-            .onChange(of: settings.breakMinutes) { controller.applySettings() }
-            .onChange(of: settings.reserveKm) { controller.applySettings() }
             .onChange(of: settings.theme) { controller.refreshWidget() }
         }
     }
