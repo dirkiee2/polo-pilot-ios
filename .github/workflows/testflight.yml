@@ -61,6 +61,8 @@ jobs:
             RIGHTS=$(codesign -d --entitlements - --xml "$bundle" 2>/dev/null)
             grep -q group.nl.polopilot.app <<<"$RIGHTS" || { echo "::error::App Group ontbreekt in $(basename "$bundle")"; exit 1; }
             test -f "$bundle/PrivacyInfo.xcprivacy"
+            FAMILY=$(plutil -extract UIDeviceFamily json -o - "$bundle/Info.plist")
+            [ "$FAMILY" = "[1]" ] || { echo "::error::$(basename "$bundle") is niet alleen voor iPhone: $FAMILY"; exit 1; }
           done
           export_archive upload
           echo "Build $GITHUB_RUN_NUMBER staat bij Apple. Na verwerking verschijnt hij in TestFlight." >> "$GITHUB_STEP_SUMMARY"
