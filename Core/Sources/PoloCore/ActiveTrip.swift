@@ -61,6 +61,7 @@ public struct ActiveTrip: Codable, Equatable, Sendable {
     public static let autoBreakSeconds: TimeInterval = 15 * 60
     public static let parkedReminderSeconds: TimeInterval = 45 * 60
     public static let abandonSeconds: TimeInterval = 4 * 3600
+    static let rollOutSeconds: TimeInterval = 3 * 60
     static let reminderInterval: TimeInterval = 30 * 60
 
     public var trip: Trip
@@ -150,7 +151,14 @@ public struct ActiveTrip: Codable, Equatable, Sendable {
             let distance = last.meters(to: sample)
             guard elapsed > 0 else { continue }
 
-            if pausedAt != nil {
+            if let pausedAt {
+                // Wie op de afrit al op Pauze drukt, rijdt nog even door naar de parkeerplaats.
+                if sample.time.timeIntervalSince(pausedAt) < Self.rollOutSeconds {
+                    guard distance >= max(20, sample.accuracy), (sample.speed ?? 0) >= 2, distance / elapsed <= 70 else { continue }
+                    trip.gpsMeters += distance
+                    anchor = sample
+                    continue
+                }
                 // Alleen echt wegrijden hervat de rit. Een wandelingetje of GPS-ruis niet.
                 guard (sample.speed ?? 0) >= 5, distance >= 300, distance / elapsed <= 70 else { continue }
                 resume(at: sample.time)

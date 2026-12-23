@@ -6,6 +6,7 @@ import UserNotifications
 final class Announcer: NSObject {
     private let synthesizer = AVSpeechSynthesizer()
     private static let breakID = "pauze"
+    private static let renewalID = "verversen"
 
     override init() {
         super.init()
@@ -35,6 +36,14 @@ final class Announcer: NSObject {
         cancelBreak()
         guard let seconds = date?.addingTimeInterval(90).timeIntervalSinceNow, seconds > 1 else { return }
         send("Tijd voor een pauze", "Zoek een rustige plek om even te stoppen.", id: Self.breakID,
+             trigger: UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false))
+    }
+
+    /// Vraagt op tijd om de app te openen, want iOS haalt een Live Activity na 8 uur weg.
+    func scheduleRenewal(after seconds: TimeInterval?) {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.renewalID])
+        guard let seconds else { return }
+        send("Ververs CarPlay bij je volgende stop", "Open Polo Pilot even, dan blijft je rit in beeld.", id: Self.renewalID,
              trigger: UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false))
     }
 

@@ -118,6 +118,17 @@ private func drive(_ active: inout ActiveTrip, from km: Double, to end: Double, 
         #expect(abs(a.trip.gpsMeters - 500) < 1)
     }
 
+    @Test func pauzeIndrukkenOpDeAfritHervatNietMeteen() {
+        var a = trip()
+        _ = a.receive([at(0, 0)], now: t0)
+        a.pause(at: t0 + 10)
+        #expect(a.receive([at(0.4, 34, speed: 15), at(0.7, 60, speed: 8)], now: t0 + 60).isEmpty)
+        #expect(a.pausedAt == t0 + 10)
+        #expect(abs(a.trip.gpsMeters - 700) < 1)
+        #expect(a.receive([at(1.1, 700, speed: 12)], now: t0 + 700) == [.automaticResume])
+        #expect(a.trip.breaks == [Break(start: t0 + 10, end: t0 + 700)])
+    }
+
     @Test func geenAansporingTijdensStilstand() {
         var a = trip()
         let (_, end) = drive(&a, from: 0, to: 220, start: 0)

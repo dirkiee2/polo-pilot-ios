@@ -12,7 +12,9 @@ kilometers en je geschatte bereik op het CarPlay-dashboard. Na afloop komt de ri
 Het bereik is een schatting op basis van wat je zelf invult. Het dashboard van de auto is altijd leidend.
 
 ## Naar TestFlight
-1. Registreer bij [Apple › Identifiers](https://developer.apple.com/account/resources/identifiers/list) de App ID `nl.polopilot.app` met **App Groups** aan.
+1. Maak bij [Apple › Identifiers](https://developer.apple.com/account/resources/identifiers/list):
+   - de App Group `group.nl.polopilot.app`;
+   - de App ID's `nl.polopilot.app` en `nl.polopilot.app.widgets`, allebei met **App Groups** aan en die groep gekozen.
 2. Maak in [App Store Connect](https://appstoreconnect.apple.com/apps) een nieuwe iOS-app met die bundle-ID.
 3. Zet `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` en `APPLE_TEAM_ID` bij *Settings › Secrets and variables › Actions*.
 4. Start **Actions › Naar TestFlight › Run workflow** en voeg jezelf in App Store Connect toe aan een interne testgroep.

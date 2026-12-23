@@ -25,8 +25,8 @@ final class TripController: NSObject {
 
     let settings: Settings
     private let store: TripStore
-    private let display = LiveTripDisplay()
-    private let announcer = Announcer()
+    private let display: LiveTripDisplay
+    private let announcer: Announcer
     private let manager = CLLocationManager()
     private var backgroundSession: CLBackgroundActivitySession?
     private var clock: Task<Void, Never>?
@@ -36,6 +36,9 @@ final class TripController: NSObject {
     init(store: TripStore = .standard, settings: Settings = Settings()) {
         self.store = store
         self.settings = settings
+        let announcer = Announcer()
+        self.announcer = announcer
+        display = LiveTripDisplay(announcer: announcer)
         authorization = manager.authorizationStatus
         super.init()
         manager.delegate = self
@@ -45,7 +48,11 @@ final class TripController: NSObject {
         manager.pausesLocationUpdatesAutomatically = false
         do { trips = try store.loadTrips() } catch { problem = "De eerdere ritten zijn onleesbaar. Het bestand is apart bewaard." }
         do { active = try store.loadActive() } catch { problem = "De lopende rit is onleesbaar. Het bestand is apart bewaard." }
-        BreakRelay.handler = { [weak self] paused in self?.setBreak(paused) ?? false }
+        BreakRelay.handler = { [weak self] paused in
+            guard let self, setBreak(paused) else { return false }
+            await display.settle()
+            return true
+        }
         if active != nil { beginTracking() } else { display.end(last: lastTrip) }
     }
 
@@ -80,11 +87,6 @@ final class TripController: NSObject {
         // Elke pauze geeft een verse Live Activity, zodat de limiet van 8 uur op een lange rit niet in zicht komt.
         if let active, let status { display.renew(status, tripID: active.trip.id) }
         return true
-    }
-
-    func resume(rangeKm: Double?) {
-        if let rangeKm { active?.setRange(km: rangeKm, at: Date()) }
-        setBreak(false)
     }
 
     func update(rangeKm: Double?, stopKm: Double?, stopName: String?) {
@@ -166,7 +168,11 @@ final class TripController: NSObject {
 
     func becameActive() {
         if let active {
-            if active.pausedAt == nil { beginTracking() }
+            // Een GPS-sessie die op de achtergrond begon, kan door iOS beperkt zijn. In beeld start hij opnieuw.
+            if active.idleSeconds(at: Date()) < ActiveTrip.abandonSeconds {
+                if isTracking { endTracking() }
+                beginTracking()
+            }
             tick()
             if let status { display.renew(status, tripID: active.trip.id) }
         }

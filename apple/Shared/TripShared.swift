@@ -6,6 +6,8 @@ import PoloCore
 struct TripAttributes: ActivityAttributes, Sendable {
     typealias ContentState = TripStatus
     var tripID: UUID
+    /// iOS beëindigt een Live Activity na 8 uur. Dit tijdstip bepaalt wanneer verversen nodig is.
+    var shownAt: Date
 }
 
 /// Wat de widget toont als er geen rit loopt.
@@ -41,7 +43,7 @@ enum SharedStore {
 @MainActor
 enum BreakRelay {
     /// Pauzeert (`true`) of rijdt verder (`false`). Geeft `false` terug als er geen rit loopt.
-    static var handler: ((Bool) -> Bool)?
+    static var handler: ((Bool) async -> Bool)?
 }
 
 enum BreakIntentError: Error, CustomLocalizedStringResourceConvertible {
@@ -60,7 +62,7 @@ struct SetBreakIntent: LiveActivityIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        guard BreakRelay.handler?(paused) == true else { throw BreakIntentError.noTrip }
+        guard await BreakRelay.handler?(paused) == true else { throw BreakIntentError.noTrip }
         return .result()
     }
 }
