@@ -1,6 +1,6 @@
 # Ontwerp Polo Pilot
 
-Vastgelegd op 23 december 2026, voor de rit naar Oostenrijk van zaterdag 26 december.
+Vastgelegd op 23 december 2026. Het vervolg staat in het [fasenplan](plan.md).
 
 ## Doel
 Onderweg op het CarPlay-dashboard zien wanneer het tijd is voor een pauze en hoeveel bereik er naar schatting over is.
