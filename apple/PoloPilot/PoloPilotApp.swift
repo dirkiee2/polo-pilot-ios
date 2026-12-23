@@ -128,8 +128,8 @@ extension AppTab {
         switch Demo.screen {
         case "ritten", "kaart", "toevoegen", "splitsen", "sluitcontrole", "nakijken", "zoeken", "reizen", "reis", "rapport": return .log
         case "statistiek": return .stats
-        case "tanken", "getankt": return .fuel
-        case "garage", "onderhoud", "kosten", "handschoenenkastje", "voertuig", "terugroepactie", "checklist": return .garage
+        case "tanken", "tanken-kaart", "tanken-grens", "getankt", "bon": return .fuel
+        case "garage", "onderhoud", "kosten", "handschoenenkastje", "voertuig", "terugroepactie", "checklist", "autodata": return .garage
         case "auto", "auto-rijdt", "auto-leeg", "auto-onder", "parkeren", "instellingen", "startvenster", "plekken", "instelhulp": return .car
         default: return .trip
         }

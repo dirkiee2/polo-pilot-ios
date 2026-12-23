@@ -14,7 +14,7 @@ kilometers en je geschatte bereik op het CarPlay-dashboard. Na afloop komt de ri
 - **Statistiek** (bij Ritten): kilometers, rijtijd, verbruik en kosten per maand, per jaar of in totaal.
 - **Garage**: onderhoudslogboek met profieldiepte en facturen, kosten per maand en per kilometer, meldingen voor APK en onderhoud, en een handschoenenkastje met bandenspanning, pechhulp en papieren achter Face ID.
 - **Back-up**: ritten, routes, tankbeurten, je auto en je garage met documenten in één bestand, dat je zelf bewaart (*Instellingen › Back-up*).
-- **Tanken**: tankbeurten noteren met echt verbruik van volle tank tot volle tank, prijzen in Oostenrijk (E-Control) en Duitsland (Tankerkönig, eigen sleutel), en de vraag of omrijden loont.
+- **Tanken**: tankbeurten noteren met echt verbruik van volle tank tot volle tank, prijzen op lijst en kaart in Oostenrijk (E-Control), Duitsland (Tankerkönig, eigen sleutel), Frankrijk en Italië (open data), en de vraag of omrijden loont.
 
 Het bereik is een schatting op basis van wat je zelf invult. Het dashboard van de auto is altijd leidend.
 
@@ -41,4 +41,4 @@ cd apple && xcodegen generate             # Xcode 27
 De keuzes en rekenregels staan in [docs/ontwerp.md](docs/ontwerp.md). Zet geen kenteken, sleutels of certificaten in deze openbare repo.
 
 ## Bronnen
-Oostenrijkse prijzen: [E-Control Spritpreisrechner](https://www.spritpreisrechner.at). Duitse prijzen: [Tankerkönig](https://creativecommons.tankerkoenig.de), MTS-K, CC BY 4.0.
+Oostenrijkse prijzen: [E-Control Spritpreisrechner](https://www.spritpreisrechner.at). Duitse prijzen: [Tankerkönig](https://creativecommons.tankerkoenig.de), MTS-K, CC BY 4.0. Franse prijzen: [Prix des carburants](https://data.economie.gouv.fr), Licence Ouverte 2.0. Italiaanse prijzen: [MIMIT](https://www.mimit.gov.it), IODL 2.0.

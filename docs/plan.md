@@ -88,16 +88,17 @@ Ook melden gebruikers dat CarPlay-automatiseringen sinds iOS 26 soms niet afgaan
 ## Fase 5: echte autodata en CarPlay
 Drie proeven bepalen wat hiervan doorgaat.
 
-- [ ] **Proef A, dataportaal van Volkswagen.** Meld de auto aan op het [EU Data Act-portaal](https://eu-data-act.vwgroup-datahub.com/de/en/eu-data-act.html). Andere gebruikers krijgen daar kilometerstand, tankinhoud in procenten en tijd tot onderhoud. Of deze Polo erbij zit, is onbekend.
-  - Werkt het, dan importeert de app de gedownloade ZIP. Je Volkswagen-wachtwoord komt niet in de app.
+- [ ] **Proef A, dataportaal van Volkswagen.** Meld de auto aan op het [EU Data Act-portaal](https://eu-data-act.vwgroup-datahub.com/de/en/eu-data-act.html). Andere gebruikers krijgen daar kilometerstand, tankinhoud in procenten en tijd tot onderhoud. Of deze Polo erbij zit, is onbekend. Download een ZIP en kies die in de app bij Garage, *Autodata (proef)*.
+  - [x] De import staat klaar. Herkent de app niets, dan toont hij alleen bestandsnamen en veldnamen om door te geven. Je Volkswagen-wachtwoord komt niet in de app.
 - [ ] **Proef B, OBD-stekker.** Alleen als proef A niets oplevert. Test met een gratis app welke waarden de auto geeft, vóór er code komt.
   - Tankinhoud, accuspanning, temperatuur en foutcodes zijn standaardwaarden, maar niet elke auto geeft ze. De kilometerstand is niet zeker.
-- [ ] **Proef C, CarPlay-toestemming.** Vraag bij Apple de categorie *driving task* aan. De uitkomst en doorlooptijd liggen bij Apple, dus aanvragen kan al tijdens fase 1.
+- [ ] **Proef C, CarPlay-toestemming.** Vraag bij Apple de categorie *driving task* aan. De uitkomst en doorlooptijd liggen bij Apple. De tekst en stappen staan in [carplay.md](carplay.md).
   - Toegestaan zijn vaste lijsten, tegels en meldingen. Een eigen kaart mag niet, en tankstations mogen niet het hoofddoel zijn.
-- [ ] **Bon scannen:** liters, bedrag, datum en station, altijd met controle voordat het wordt bewaard.
-- [ ] **Dashboard scannen:** alleen als dat op foto's van het eigen dashboard betrouwbaar blijkt.
-- [ ] **Prijzen in Frankrijk en Italië** en een kaart met stations. Beide landen hebben open data zonder sleutel.
-- [ ] **Bronnen tegelijk ophalen** in grensgebieden.
+  - [x] Het CarPlay-scherm is gebouwd, maar staat uit tot er toestemming is.
+- [x] **Bon scannen:** liters, bedrag, datum en station, altijd met controle voordat het wordt bewaard. Nog te proberen met echte bonnen.
+- [ ] **Dashboard scannen:** wacht op een proef van jou: maak een paar foto's van het eigen dashboard (dag, nacht en schuin) en kijk of de iPhone de cijfers daarop goed herkent. Alleen als dat betrouwbaar is, komt er code. De OBD-stekker wacht op proef B, en die pas op de uitslag van proef A. Van beide is nog niets gebouwd.
+- [x] **Prijzen in Frankrijk en Italië** en een kaart met stations. Beide landen hebben open data zonder sleutel.
+- [x] **Bronnen tegelijk ophalen** in grensgebieden.
 
 ---
 

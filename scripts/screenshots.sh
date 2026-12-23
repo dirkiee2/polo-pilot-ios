@@ -37,7 +37,7 @@ start_app() {
 
 if [ "$TASK" = schermen ]; then
   LIMIT=240
-  for screen in auto-leeg auto auto-onder auto-rijdt startvenster start rit waarschuwing pauze ritten kaart toevoegen splitsen sluitcontrole zoeken reizen reis rapport statistiek tanken getankt instellingen plekken nakijken instelhulp garage onderhoud kosten handschoenenkastje voertuig terugroepactie parkeren checklist auto-licht rit-licht tanken-licht garage-licht widgets; do
+  for screen in auto-leeg auto auto-onder auto-rijdt startvenster start rit waarschuwing pauze ritten kaart toevoegen splitsen sluitcontrole zoeken reizen reis rapport statistiek tanken tanken-kaart tanken-grens getankt instellingen plekken nakijken instelhulp garage onderhoud kosten handschoenenkastje voertuig terugroepactie parkeren checklist auto-licht rit-licht tanken-licht garage-licht bon autodata widgets; do
     xcrun simctl terminate "$DEVICE" "$ID" 2>/dev/null || true
     PID=$(start_app "$screen")
     wait_for_screen "$OUT/$screen.png" "$LIMIT" "$PID"

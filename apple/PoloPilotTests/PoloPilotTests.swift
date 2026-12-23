@@ -898,3 +898,49 @@ extension RitTests {
         #expect(try String(contentsOf: files.csv, encoding: .utf8).contains("Kantoorweg 10"))
     }
 }
+
+/// Een kleine ZIP zonder CRC, met elk bestand onverpakt (0) of met deflate (8).
+private func portalZip(_ files: [(name: String, content: String, method: Int)]) throws -> Data {
+    func le(_ value: Int, _ length: Int) -> [UInt8] { (0..<length).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) } }
+    var data: [UInt8] = [], directory: [UInt8] = []
+    for file in files {
+        let name = Array(file.name.utf8), plain = Data(file.content.utf8), offset = data.count
+        let packed = file.method == 0 ? plain : try (plain as NSData).compressed(using: .zlib) as Data
+        let sizes = le(packed.count, 4) + le(plain.count, 4) + le(name.count, 2)
+        data += le(0x0403_4b50, 4) + le(20, 2) + le(0, 2) + le(file.method, 2) + le(0, 8) + sizes + le(0, 2) + name + [UInt8](packed)
+        directory += le(0x0201_4b50, 4) + le(20, 2) + le(20, 2) + le(0, 2) + le(file.method, 2) + le(0, 8) + sizes + le(0, 12)
+            + le(offset, 4) + name
+    }
+    let start = data.count
+    data += directory
+    data += le(0x0605_4b50, 4) + le(0, 4) + le(files.count, 2) + le(files.count, 2) + le(directory.count, 4) + le(start, 4) + le(0, 2)
+    return Data(data)
+}
+
+@MainActor
+@Suite(.serialized) struct AutodataTests {
+    private func json(_ field: String, _ value: String) -> String {
+        "{\"vin\":\"VERZONNENVIN00001\",\"Data\":[{\"key\":\"k\",\"dataFieldName\":\"\(field)\",\"value\":\"\(value)\",\"timestampUtc\":\"2026-11-07T17:46:56.000Z\"}]}"
+    }
+
+    @Test func zipMetDeflateEnOnverpaktWordtGelezen() throws {
+        let zip = try portalZip([("VERZONNENVIN00001_a.json", json("mileage", "12345"), 8), ("b.json", json("fuel_level_current_level", "22"), 0)])
+        let result = try PortalImport.read(zip)
+        #expect(result.values.odometer?.value == 12_345)
+        #expect(result.values.fuelPercent?.value == 22)
+        #expect(result.files == ["…_a.json", "b.json"])
+    }
+
+    @Test func standWordtAlleenOvergenomenAlsDieNietLagerIs() {
+        let store = temporaryStore()
+        let controller = TripController(store: store, settings: settings())
+        controller.save(Refuel(date: Date().addingTimeInterval(-7200), liters: 30, odometer: 48_000))
+        #expect(controller.adoptOdometer(47_000, at: Date()) == .lower(known: 48_000))
+        #expect(controller.adoptOdometer(48_500, at: Date().addingTimeInterval(-86_400)) == .older)
+        #expect(controller.adoptOdometer(48_500, at: Date().addingTimeInterval(-3600)) == .adopted)
+        #expect(controller.adoptService(ServicePlan(km: 60_000)))
+        let reloaded = TripController(store: store, settings: settings())
+        #expect(reloaded.suggestedOdometer == 48_500)
+        #expect(reloaded.car.serviceKm == 60_000)
+    }
+}

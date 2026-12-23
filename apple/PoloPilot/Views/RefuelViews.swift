@@ -17,6 +17,8 @@ struct RefuelSheet: View {
     @State private var place: Place?
     /// Door de app gevonden naam. Alleen die mag de app zelf weer weghalen.
     @State private var foundName: String?
+    /// Wat de laatste scan van de bon opleverde.
+    @State private var receipt: Receipt?
 
     init(_ refuel: Refuel? = nil) {
         original = refuel
@@ -33,6 +35,7 @@ struct RefuelSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                if original == nil { ReceiptSection(receipt: receipt, read: { apply($0) }) }
                 Section {
                     NumberField(title: "Getankt", text: $liters, unit: "l")
                     NumberField(title: "Betaald", text: $total, unit: "€")
@@ -78,12 +81,29 @@ struct RefuelSheet: View {
                 foundName = found.name
             }
         }
+        #if DEBUG
+        .onAppear { if Demo.screen == "bon" { apply(Demo.receipt(now: Date())) } }
+        #endif
         .onChange(of: date) {
             // Een bon die je later invult, hoort niet bij de plek waar je nu bent.
             guard original == nil, !isNow else { return }
             place = nil
             if station == foundName { station = "" }
         }
+    }
+
+    /// Vult alleen het formulier. Bewaren doe je zelf, na controle.
+    private func apply(_ new: Receipt) {
+        // Wat de vorige scan invulde en nu niet is gevonden, verdwijnt weer.
+        if let value = new.liters { liters = Self.input(value) } else if receipt?.liters != nil { liters = "" }
+        if let value = new.total { total = Self.input(value) } else if receipt?.total != nil { total = "" }
+        if let value = new.date { date = min(value, Date()) }
+        if let name = new.station, station.isEmpty || station == foundName || station == receipt?.station {
+            station = name
+            // Van de bon, dus niet meer weghalen bij een ander moment.
+            foundName = nil
+        }
+        receipt = new
     }
 
     private var isNow: Bool { Date().timeIntervalSince(date) < 15 * 60 }

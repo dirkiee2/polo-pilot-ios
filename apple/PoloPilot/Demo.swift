@@ -35,6 +35,8 @@ enum Demo {
             car.kmRate = 0.25
         }
         controller.save(car)
+        // Het tankformulier opent met een verzonnen bon.
+        if screen == "bon" { controller.showsRefuel = true }
         controller.garage.loadDemo(garage(now: now))
         controller.vehicle.loadDemo(vehicle(now: now))
         controller.parking.loadDemo(["auto", "auto-onder", "parkeren"].contains(screen) ? parking(now: now) : nil)
@@ -52,7 +54,9 @@ enum Demo {
             extraRoutes[back.id] = returnRoute(now: now)
             all.append(back)
         }
-        controller.loadDemo(active: active, trips: all.sorted { $0.startedAt > $1.startedAt }, refuels: refuels(now: now),
+        // Zonder tankbeurten staan de prijzen en de kaart op de schermafdruk in beeld.
+        let fills = ["tanken-kaart", "tanken-grens"].contains(screen) ? [] : refuels(now: now)
+        controller.loadDemo(active: active, trips: all.sorted { $0.startedAt > $1.startedAt }, refuels: fills,
                             route: route(now: now), places: showsPlaces ? places : [], journeys: journeys, extraRoutes: extraRoutes)
     }
 
@@ -136,6 +140,20 @@ enum Demo {
             }
         }
         return points
+    }
+
+    /// Verzonnen scan van een bon, met een onzeker veld.
+    static func receipt(now: Date) -> Receipt {
+        Receipt(liters: 31.2, pricePerLiter: 1.789, total: 55.82, date: now.addingTimeInterval(-86_400), station: "Shell",
+                uncertain: [.date])
+    }
+
+    /// Verzonnen gegevens uit het portaal van Volkswagen.
+    static func carData(now: Date) -> CarData {
+        let measured = now.addingTimeInterval(-7200)
+        func reading(_ value: Int) -> CarData.Reading { CarData.Reading(value, at: measured) }
+        return CarData(odometer: reading(48_600), fuelPercent: reading(62), inspectionKm: reading(11_400),
+                       inspectionDays: reading(214), oilKm: reading(1200), oilDays: reading(40))
     }
 
     /// Verzonnen onderhoud, uitgaven en papieren.
@@ -236,5 +254,20 @@ enum Demo {
         FuelStation(id: "2", name: "eni", address: "Beispielstraße 12, Kufstein", latitude: 47.57, longitude: 12.16,
                     distanceKm: 1.8, price: 1.669, isOpen: true, product: "Super 95"),
     ]
+
+    /// Verzonnen stations aan twee kanten van de Brenner.
+    static var borderStations: [FuelStation] {
+        let yesterday = Date().addingTimeInterval(-86_400)
+        return [
+            FuelStation(id: "at-1", name: "Tankstelle Muster", address: "Musterweg 4, Gries", latitude: 47.035, longitude: 11.480,
+                        distanceKm: 3.9, price: 1.649, isOpen: true, product: "Super 95"),
+            FuelStation(id: "it-1", name: "Stazione Esempio", address: "Via Esempio 1, Brennero", latitude: 46.995, longitude: 11.503,
+                        distanceKm: 0.9, price: 1.789, isOpen: nil, product: "Benzina, zelf tanken", updatedAt: yesterday),
+            FuelStation(id: "at-2", name: "Autohof Beispiel", address: "Beispielstraße 2, Steinach", latitude: 47.075, longitude: 11.465,
+                        distanceKm: 8.4, price: 1.819, isOpen: true, product: "Super 95"),
+            FuelStation(id: "it-2", name: "Stazione Prova", address: "Statale 12, Colle Isarco", latitude: 46.940, longitude: 11.445,
+                        distanceKm: 8.1, price: 1.899, isOpen: nil, product: "Benzina, bediend", updatedAt: yesterday),
+        ]
+    }
 }
 #endif

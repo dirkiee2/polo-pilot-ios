@@ -1,4 +1,3 @@
-import MapKit
 import PoloCore
 import SwiftUI
 
@@ -8,6 +7,7 @@ struct FuelScreen: View {
     @Environment(Settings.self) private var settings
     @State private var calculator = DetourInput()
     @State private var addsRefuel = false
+    @State private var showsMap = false
 
     var body: some View {
         NavigationStack {
@@ -41,18 +41,9 @@ struct FuelScreen: View {
                     }
                     .disabled(fuel.isLoading)
                     if let message = fuel.message { Text(message).font(.subheadline) }
-                    ForEach(fuel.stations.prefix(12)) { station in
-                        StationRow(station: station) { use(station) }
-                    }
+                    stationResults
                 } footer: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        if let time = fuel.fetchedAt {
-                            Text("Opgehaald om \(Dutch.clock(time)). Afstand is hemelsbreed; controleer de rijrichting en de afrit.")
-                            ForEach(fuel.sources, id: \.self) { Text($0.credit) }
-                        } else {
-                            Text("Je plek gaat afgerond op ongeveer een kilometer naar de prijsdienst.")
-                        }
-                    }
+                    PriceFooter(fetchedAt: fuel.fetchedAt, sources: fuel.sources)
                 }
                 DetourSection(input: $calculator, usesFactory: ownConsumption == nil && controller.car.factory != nil)
             }
@@ -68,18 +59,64 @@ struct FuelScreen: View {
         #if DEBUG
         .onAppear {
             if Demo.screen == "getankt" { addsRefuel = true }
-            guard Demo.screen == "tanken" else { return }
-            fuel.loadDemo(Demo.stations)
+            switch Demo.screen {
+            case "tanken": fuel.loadDemo(Demo.stations)
+            case "tanken-kaart":
+                fuel.loadDemo(Demo.borderStations, sources: [.austria, .italy])
+                showsMap = true
+            case "tanken-grens":
+                fuel.loadDemo(Demo.borderStations, sources: [.austria, .italy], message: "Duitse prijzen ophalen lukt nu niet.")
+            default: return
+            }
             calculator = DetourInput(route: "1,899", detour: "1,749", liters: "30", km: "6", minutes: "9", consumption: "6,0",
                                      typedLiters: true, typedConsumption: true)
         }
         #endif
     }
 
+    @ViewBuilder private var stationResults: some View {
+        let shown = Array(fuel.stations.prefix(12))
+        if !shown.isEmpty {
+            Picker("Weergave", selection: $showsMap) {
+                Text("Lijst").tag(false)
+                Text("Kaart").tag(true)
+            }
+            .pickerStyle(.segmented)
+            if showsMap {
+                // Nieuwe prijzen: de kaart zoomt opnieuw.
+                FuelMap(stations: shown, use: { use($0) }).id(fuel.fetchedAt).listRowInsets(EdgeInsets())
+            } else {
+                ForEach(shown) { station in
+                    StationRow(station: station) { use(station) }
+                }
+            }
+        }
+    }
+
     private var ownConsumption: Double? { FuelLog.average(FuelLog.consumption(controller.refuels)) }
 
     private func use(_ station: FuelStation) {
         if let price = station.price { calculator.detour = Dutch.number(price, decimals: 3) }
+    }
+}
+
+private struct PriceFooter: View {
+    let fetchedAt: Date?
+    let sources: [FuelSource]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let fetchedAt {
+                Text("Opgehaald om \(Dutch.clock(fetchedAt)). Afstand is hemelsbreed; controleer de rijrichting en de afrit.")
+                if sources.contains(.france) || sources.contains(.italy) {
+                    Text("In Frankrijk en Italië is niet bekend of een station open is. Prijzen ouder dan twee weken tonen we niet.")
+                }
+                if sources.contains(.italy) { Text("De Italiaanse lijst loopt minstens een dag achter.") }
+                ForEach(sources, id: \.self) { Text($0.credit) }
+            } else {
+                Text("Je plek gaat afgerond op ongeveer een kilometer naar de prijsdienst.")
+            }
+        }
     }
 }
 
@@ -90,23 +127,13 @@ private struct StationRow: View {
 
     var body: some View {
         Menu {
-            Button("Route in Apple Kaarten", systemImage: "map") {
-                let item = MKMapItem(location: CLLocation(latitude: station.latitude, longitude: station.longitude), address: nil)
-                item.name = station.name
-                item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDriving])
-            }
-            Button("Route in Google Maps", systemImage: "arrow.triangle.turn.up.right.diamond") {
-                if let url = URL(string: "https://www.google.com/maps/dir/?api=1&destination=\(station.latitude),\(station.longitude)&travelmode=driving") {
-                    openURL(url)
-                }
-            }
-            Button("Gebruik prijs in vergelijking", systemImage: "equal.circle", action: use)
+            station.actions(openURL: openURL, use: use)
         } label: {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(station.name).font(.headline).foregroundStyle(Color.primary)
                     Text(station.address).font(.subheadline).foregroundStyle(Color.muted)
-                    Text("\(Dutch.number(station.distanceKm, decimals: 1)) km · \(station.product)").font(.caption).foregroundStyle(Color.muted)
+                    Text(station.detail).font(.caption).foregroundStyle(Color.muted)
                 }
                 .multilineTextAlignment(.leading)
                 Spacer()

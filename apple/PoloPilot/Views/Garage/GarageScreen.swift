@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Waar je in het tabblad Garage heen kunt.
 enum GarageRoute: Hashable {
-    case vehicle, recalls, maintenance, costs, glovebox, checklist
+    case vehicle, recalls, maintenance, costs, glovebox, checklist, carData
 
     static var initial: [GarageRoute] {
         #if DEBUG
@@ -14,6 +14,7 @@ enum GarageRoute: Hashable {
         case "onderhoud": return [.maintenance]
         case "kosten": return [.costs]
         case "handschoenenkastje": return [.glovebox]
+        case "autodata": return [.carData]
         default: return []
         }
         #else
@@ -38,6 +39,7 @@ struct GarageScreen: View {
                     link(.costs, "Kosten", "Per maand en per kilometer", "eurosign.circle.fill")
                     link(.glovebox, "Handschoenenkastje", "Bandenspanning, pechhulp en papieren", "cross.case.fill")
                     link(.checklist, "Reischecklist", "Wat je per land nodig hebt", "checklist")
+                    link(.carData, "Autodata (proef)", "Uit het portaal van Volkswagen", "square.and.arrow.down")
                     NavigationLink { CarSettings(car: controller.car) } label: {
                         GarageRow(title: "Mijn auto", subtitle: "Kenteken, foto en tankinhoud", symbol: "gearshape.fill")
                     }
@@ -56,6 +58,7 @@ struct GarageScreen: View {
                 case .costs: CostsScreen()
                 case .glovebox: GloveboxScreen()
                 case .checklist: ChecklistScreen()
+                case .carData: CarDataScreen()
                 }
             }
         }

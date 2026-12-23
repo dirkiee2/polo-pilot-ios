@@ -16,7 +16,7 @@ struct CarScreen: View {
 
     var body: some View {
         let now = Date()
-        let odometer = CarEstimate.odometer(trips: controller.trips, refuels: controller.refuels, active: controller.active?.trip, now: now)
+        let odometer = CarEstimate.odometer(trips: controller.trips, refuels: controller.refuels, active: controller.active?.trip, car: controller.car, now: now)
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {

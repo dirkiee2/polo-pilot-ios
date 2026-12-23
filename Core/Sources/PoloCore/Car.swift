@@ -44,6 +44,9 @@ public struct Car: Codable, Equatable, Sendable {
     public var availableUntil: Date?
     /// Eigen tarief per zakelijke kilometer in euro.
     public var kmRate: Double?
+    /// Kilometerstand die je uit het portaal van Volkswagen hebt overgenomen, met het meetmoment.
+    public var odometerReading: Int?
+    public var odometerReadAt: Date?
 
     public init() {}
 
@@ -69,6 +72,8 @@ public struct Car: Codable, Equatable, Sendable {
         availableFrom = try values.decodeIfPresent(Date.self, forKey: .availableFrom)
         availableUntil = try values.decodeIfPresent(Date.self, forKey: .availableUntil)
         kmRate = try values.decodeIfPresent(Double.self, forKey: .kmRate)
+        odometerReading = try values.decodeIfPresent(Int.self, forKey: .odometerReading)
+        odometerReadAt = try values.decodeIfPresent(Date.self, forKey: .odometerReadAt)
     }
 }
 
@@ -101,15 +106,21 @@ public struct VehicleRecord: Equatable, Sendable {
 
 /// Wat er naar schatting op de teller en in de tank zit. Het dashboard van de auto blijft leidend.
 public enum CarEstimate {
-    /// De laatst ingevulde stand plus alles wat daarna is gereden.
-    public static func odometer(trips: [Trip], refuels: [Refuel], active: Trip? = nil, now: Date) -> Int? {
-        let all = trips + (active.map { [$0] } ?? [])
+    /// De laatst genoteerde stand, zonder wat daarna is gereden.
+    public static func lastReading(trips: [Trip], refuels: [Refuel], car: Car? = nil) -> (date: Date, km: Int)? {
         var readings: [(date: Date, km: Int)] = refuels.compactMap { refuel in refuel.odometer.map { (refuel.date, $0) } }
-        for trip in all {
+        if let km = car?.odometerReading, let date = car?.odometerReadAt { readings.append((date, km)) }
+        for trip in trips {
             if let start = trip.startOdometer { readings.append((trip.startedAt, start)) }
             if let end = trip.endOdometer, let date = trip.endedAt { readings.append((date, end)) }
         }
-        guard let last = readings.max(by: { $0.date < $1.date }) else { return nil }
+        return readings.max { $0.date < $1.date }
+    }
+
+    /// De laatst ingevulde stand plus alles wat daarna is gereden.
+    public static func odometer(trips: [Trip], refuels: [Refuel], active: Trip? = nil, car: Car? = nil, now: Date) -> Int? {
+        let all = trips + (active.map { [$0] } ?? [])
+        guard let last = lastReading(trips: all, refuels: refuels, car: car) else { return nil }
         let since = all.reduce(0.0) { sum, trip in
             let end = trip.endedAt ?? now
             guard end > last.date else { return sum }

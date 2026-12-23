@@ -104,18 +104,18 @@ private let t0 = Date(timeIntervalSince1970: 1_798_264_800) // 26 december 2026,
 @Suite struct Tanken {
     @Test func oostenrijk() throws {
         let json = #"[{"id":1,"name":"JET","location":{"address":"Weg 1","city":"Kufstein","latitude":47.5,"longitude":12.1},"distance":1.2,"open":true,"prices":[{"fuelType":"SUP","amount":1.668,"label":"Super 95"}]},{"id":2,"name":"BP","location":{"latitude":47.5,"longitude":12.1},"distance":0.8,"open":true,"prices":[]}]"#
-        let list = try FuelSource.austria.decode(Data(json.utf8), grade: .e10)
+        let list = try FuelSource.austria.decode([Data(json.utf8)], grade: .e10)
         #expect(list.count == 2)
         #expect(FuelSource.ranked(list).map(\.name) == ["JET"])
     }
 
     @Test func duitsland() throws {
         let json = #"{"ok":true,"stations":[{"id":"a","name":"A","brand":"","street":"Str.","place":"Ulm","lat":48.4,"lng":10,"dist":2,"price":1.7,"isOpen":false,"houseNumber":"","postCode":89000},{"id":"b","name":"B","brand":"Aral","street":"Str.","place":"Ulm","lat":48.4,"lng":10,"dist":2,"price":1.8,"isOpen":true,"houseNumber":"2","postCode":89000},{"id":"c","name":"C","brand":"X","street":"S","place":"Ulm","lat":48.4,"lng":10,"dist":2,"price":null,"isOpen":true}]}"#
-        let ranked = FuelSource.ranked(try FuelSource.germany.decode(Data(json.utf8), grade: .e10))
+        let ranked = FuelSource.ranked(try FuelSource.germany.decode([Data(json.utf8)], grade: .e10))
         #expect(ranked.map(\.name) == ["Aral"])
         #expect(ranked[0].address == "Str. 2, Ulm")
         #expect(throws: FuelError.refused("fout")) {
-            try FuelSource.germany.decode(Data(#"{"ok":false,"message":"fout"}"#.utf8), grade: .e10)
+            try FuelSource.germany.decode([Data(#"{"ok":false,"message":"fout"}"#.utf8)], grade: .e10)
         }
     }
 
@@ -123,8 +123,8 @@ private let t0 = Date(timeIntervalSince1970: 1_798_264_800) // 26 december 2026,
         #expect(FuelSource.covering(latitude: 52.1, longitude: 5.1).isEmpty)
         #expect(FuelSource.covering(latitude: 50.1, longitude: 8.7) == [.germany])
         #expect(FuelSource.covering(latitude: 47.58, longitude: 12.17) == [.austria, .germany])
-        let url = FuelSource.austria.url(latitude: 47.58123, longitude: 12.17987, grade: .e10, key: nil)!.absoluteString
+        let url = FuelSource.austria.urls(latitude: 47.58123, longitude: 12.17987, grade: .e10, key: nil)[0].absoluteString
         #expect(url.contains("latitude=47.58&longitude=12.18&"))
-        #expect(FuelSource.germany.url(latitude: 48, longitude: 11, grade: .e5, key: "geen sleutel") == nil)
+        #expect(FuelSource.germany.urls(latitude: 48, longitude: 11, grade: .e5, key: "geen sleutel").isEmpty)
     }
 }

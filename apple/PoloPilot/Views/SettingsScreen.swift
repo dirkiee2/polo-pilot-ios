@@ -75,7 +75,7 @@ struct SettingsScreen: View {
                 } header: {
                     Text("Tankprijzen")
                 } footer: {
-                    Text("De sleutel is alleen nodig voor Duitsland en blijft in de sleutelhanger van deze iPhone. Oostenrijk geeft alleen prijzen voor Super 95.")
+                    Text("De sleutel is alleen nodig voor Duitsland en blijft in de sleutelhanger van deze iPhone. In Oostenrijk en Italië zie je altijd E5-benzine.")
                 }
                 Section {
                     NavigationLink { BackupScreen() } label: { Label("Back-up", systemImage: "externaldrive") }

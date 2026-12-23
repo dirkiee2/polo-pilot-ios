@@ -10,7 +10,7 @@ Dezelfde rit wordt bewaard voor de rittenregistratie.
 | Route | Keuze | Reden |
 |---|---|---|
 | SwiftUI-app met Live Activity en widget | **Gekozen** | Komt in CarPlay zonder aparte toestemming van Apple. |
-| Volledige CarPlay-app (driving task) | Later | Apple moet de entitlement eerst toekennen. |
+| Volledige CarPlay-app (driving task) | Gebouwd, staat uit | Apple moet de entitlement eerst toekennen, zie [carplay.md](carplay.md). |
 | Apple Opdrachten | Vervallen | Geen CarPlay-tegel, geen GPS en geen rittenregistratie. |
 
 ## Rekenregels
@@ -162,6 +162,34 @@ hier 49 van 500 punten). De grote kaart houdt alle punten.
   en wordt vooraf gemeld. De app keurt niets goed; jij blijft verantwoordelijk.
 - **Tarief** voor zakelijk in eigen auto staat bij de auto en is standaard leeg. € 0,25 is het onbelaste maximum in 2026.
 
+## Brandstofprijzen
+- **Bronnen:** E-Control (Oostenrijk), Tankerkönig (Duitsland, eigen sleutel),
+  [Frankrijk](https://data.economie.gouv.fr/explore/dataset/prix-des-carburants-en-france-flux-instantane-v2/) (Licence Ouverte 2.0) en
+  [Italië](https://www.mimit.gov.it/it/open-data/elenco-dataset/carburanti-prezzi-praticati-e-anagrafica-degli-impianti) (IODL 2.0).
+  Nederland heeft geen openbare bron; de app zegt dat er geen prijzen zijn.
+- **Land:** grove rechthoeken. Alleen landen die de zoekstraal van 15 km raakt worden bevraagd, tegelijk. Mislukt er een, dan blijven de andere staan.
+- **Benzine:** Frankrijk volgt de keuze (SP95-E10, of SP95 en anders SP98). Italië kent alleen *Benzina* (E5): zelf tanken gaat voor bediend.
+- **Frankrijk:** de tijden heten in het antwoord UTC, maar zijn Franse tijd. Merk of naam geeft de bron niet.
+- **Italië:** twee landelijke CSV-bestanden (samen ongeveer 8 MB) met de stand van gisteren 8 uur, een dag bewaard in de cachemap.
+- **Oude prijzen:** in Frankrijk en Italië vallen prijzen ouder dan 14 dagen af. Of een station open is, is daar onbekend.
+- **Kaart:** de goedkoopste heeft een ster, is groter en is gevuld.
+
+## Tankbon scannen
+- **Op het toestel:** Vision leest de tekst, `Receipt.swift` in Core haalt er liters, literprijs, bedrag, datum en merk uit. De foto wordt niet bewaard.
+- **Controle:** liters x literprijs moet op 3 cent na het bedrag zijn. Klopt dat niet, dan heet het onzeker. Wat ontbreekt, wordt niet uitgerekend.
+- **Winkelartikelen:** het bedrag is alleen de brandstof; het eindbedrag van de bon staat erbij.
+- **Bewaren** doe je altijd zelf in het ingevulde formulier.
+
+## Autodata uit het portaal (proef)
+- **Formaat:** een ZIP met JSON (`Data` met `dataFieldName`, `value`, `timestampUtc`), afgeleid uit
+  [deze open koppeling](https://github.com/mikrohard/CarConnectivity-connector-vw-eu-data-act) en het voorbeeld van een Caddy diesel.
+  Met deze Polo is het nog niet geprobeerd.
+- **Velden:** `mileage`, `fuel_level_current_level` en de vier `maintenance_interval`-velden. Daarbij is negatief wat je nog hebt.
+- **Overnemen** gaat per waarde na een tik. De stand mag niet lager zijn dan de laatst genoteerde en telt daarna mee als meting.
+  De tankinhoud zie je alleen: het rekenen blijft op je tankbeurten.
+- **Niet bewaard:** het bestand, het chassisnummer en de gebruiker. Alleen wat je overneemt komt in `auto.json`.
+- **Grenzen:** ZIP tot 20 MB, inhoud tot 10 MB, geen uitpakken naar schijf.
+
 ## Privacy
 - Het kenteken staat alleen op de iPhone en gaat alleen naar de RDW op verzoek, of maandelijks als je dat zelf aanzet. Het hoort niet in deze repo.
 - De route staat alleen op de iPhone, is uit te zetten en verdwijnt samen met de rit.
@@ -171,4 +199,4 @@ hier 49 van 500 punten). De grote kaart houdt alle punten.
 - Kenteken, sleutels en certificaten horen niet in deze openbare repo.
 
 ## Buiten versie 1.0
-Volledige CarPlay-app, routeberekening langs tankstations en OBD2.
+Routeberekening langs tankstations en OBD2.

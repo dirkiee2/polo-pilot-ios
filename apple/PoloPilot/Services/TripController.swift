@@ -197,7 +197,7 @@ final class TripController: NSObject {
     }
 
     private func odometer(active trip: Trip? = nil) -> Int? {
-        CarEstimate.odometer(trips: trips, refuels: refuels, active: trip, now: Date())
+        CarEstimate.odometer(trips: trips, refuels: refuels, active: trip, car: car, now: Date())
     }
     private var lastTrip: LastTrip? {
         trips.first.map { LastTrip(km: $0.distanceKm, endedAt: $0.endedAt ?? $0.startedAt) }
@@ -585,6 +585,36 @@ final class TripController: NSObject {
     func setCarPhoto(_ data: Data?) {
         guard save({ try store.save(photo: data) }) else { return }
         carPhoto = data.flatMap(UIImage.init)
+    }
+
+    // MARK: - Gegevens uit het portaal van Volkswagen
+
+    enum Adoption: Equatable { case adopted, lower(known: Int), older, failed }
+
+    /// Alleen als de stand niet lager is dan wat je al noteerde.
+    func adoptOdometer(_ km: Int, at date: Date) -> Adoption {
+        let all = trips + (active.map { [$0.trip] } ?? [])
+        if let last = CarEstimate.lastReading(trips: all, refuels: refuels, car: car) {
+            guard km >= last.km else { return .lower(known: last.km) }
+            // Een latere stand gaat bij het rekenen voor, dus deze zou niets doen.
+            guard date >= last.date || km == last.km else { return .older }
+        }
+        var new = car
+        new.odometerReading = km
+        new.odometerReadAt = min(date, Date())
+        guard saveList({ try store.save(car: new) }) else { return .failed }
+        car = new
+        return .adopted
+    }
+
+    /// Vervangt alleen wat bekend is: de kilometers, de datum of allebei.
+    func adoptService(_ plan: ServicePlan) -> Bool {
+        var new = car
+        new.serviceKm = plan.km ?? car.serviceKm
+        new.serviceDate = plan.date ?? car.serviceDate
+        guard saveList({ try store.save(car: new) }) else { return false }
+        car = new
+        return true
     }
 
     // MARK: - Tanken
