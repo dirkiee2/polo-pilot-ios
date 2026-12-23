@@ -3,6 +3,10 @@ options:
   deploymentTarget:
     iOS: "26.0"
   createIntermediateGroups: true
+  fileTypes:
+    icon:
+      file: true
+      buildPhase: resources
 packages:
   PoloCore:
     path: ../Core
