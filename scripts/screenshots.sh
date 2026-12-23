@@ -31,7 +31,8 @@ METERS=$(python3 -c 'import json,sys; print(int(json.load(open(sys.argv[1]))["tr
 echo "Opgeslagen afstand na ongeveer 80 s op 50 m/s: $METERS m"
 # Alleen de voorgrond is hooguit 1500 m. Meer bewijst dat de achtergrondopname doorliep.
 [ "$METERS" -gt 2500 ] && [ "$METERS" -lt 6000 ] || { echo "::error::Onverwachte afstand: $METERS m"; exit 1; }
-LINES=$(grep -c , "$FOLDER"/Library/Application\ Support/PoloPilot/routes/*.csv | tail -1 | sed 's/.*://')
+TRIP=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["trip"]["id"])' "$FOLDER/Library/Application Support/PoloPilot/lopend.json")
+LINES=$(grep -c , "$FOLDER/Library/Application Support/PoloPilot/routes/$TRIP.csv" || true)
 echo "Opgeslagen routepunten: $LINES"
 [ "$LINES" -ge 10 ] || { echo "::error::De route is niet goed opgeslagen"; exit 1; }
 # De laatste start moet nog draaien, anders is de app gecrasht.
