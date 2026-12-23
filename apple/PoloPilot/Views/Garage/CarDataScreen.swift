@@ -14,7 +14,8 @@ struct CarDataScreen: View {
 
     var body: some View {
         List {
-            steps
+            // Is er iets gelezen, dan staat dat bovenaan en de uitleg onderaan.
+            if result == nil { steps }
             importSection
             if let result {
                 if !result.values.isEmpty {
@@ -23,6 +24,7 @@ struct CarDataScreen: View {
                 } else if isUnknown(result) {
                     unknown(result)
                 }
+                steps
             }
         }
         .nightBackground()
@@ -48,7 +50,7 @@ struct CarDataScreen: View {
             Text("2. Bevestig dat jij de auto gebruikt en vraag de gegevens aan.")
             Text("3. Wacht tot er bestanden klaarstaan. Dat kan even duren.")
             Text("4. Download een ZIP en bewaar die in Bestanden.")
-            Text("5. Kies die ZIP hieronder. Meer tegelijk mag ook.")
+            Text("5. Kies die ZIP op dit scherm. Meer tegelijk mag ook.")
             if let url = URL(string: "https://eu-data-act.vwgroup-datahub.com/de/en/eu-data-act.html") {
                 Link("Naar het portaal", destination: url)
             }
