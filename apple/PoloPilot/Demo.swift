@@ -26,7 +26,10 @@ enum Demo {
         car.inspectionDue = now.addingTimeInterval(400 * 86_400)
         car.serviceKm = 60_000
         controller.save(car)
-        controller.loadDemo(active: active, trips: trips(now: now), refuels: refuels(now: now), route: route(now: now))
+        // Alleen in het geheugen, zodat de andere schermen van een vorige start niets overhouden.
+        let showsPlaces = screen == "plekken" || screen == "nakijken"
+        controller.loadDemo(active: active, trips: trips(now: now) + (showsPlaces ? placeTrips(now: now) : []),
+                            refuels: refuels(now: now), route: route(now: now), places: showsPlaces ? places : [])
     }
 
     static func trip(now: Date, low: Bool) -> ActiveTrip {
@@ -94,6 +97,33 @@ enum Demo {
          Refuel(date: now.addingTimeInterval(-24 * 86_400), liters: 35.1, total: 66.30, odometer: 46_190, station: "Shell"),
          Refuel(date: now.addingTimeInterval(-45 * 86_400), liters: 36.8, total: 69.10, odometer: 45_560, station: "Shell"),
          Refuel(date: now.addingTimeInterval(-70 * 86_400), liters: 33.0, total: 61.05, odometer: 45_020, station: "Tango")]
+    }
+
+    /// Verzonnen plekken rond Utrecht en Amersfoort.
+    static let places = [
+        KnownPlace(name: "Thuis", latitude: 52.060, longitude: 5.110, kind: .home),
+        KnownPlace(name: "Werk", latitude: 52.160, longitude: 5.390, radius: 200, kind: .work),
+    ]
+
+    /// Drie ritten om na te kijken, en vaak genoeg bij dezelfde naamloze plek voor een voorstel.
+    static func placeTrips(now: Date) -> [Trip] {
+        let home = Place(latitude: 52.060, longitude: 5.110, address: "Voorbeeldstraat 1, Utrecht")
+        let work = Place(latitude: 52.160, longitude: 5.390, address: "Kantoorweg 10, Amersfoort")
+        let club = Place(latitude: 52.090, longitude: 5.180, address: "Sportlaan 3, Zeist")
+        let drives: [(hoursAgo: Double, from: Place, to: Place, km: Double, review: Bool)] = [
+            (3, work, home, 27.4, true), (12, home, work, 27.1, true), (27, home, club, 8.2, true),
+            (75, home, club, 8.4, false), (170, home, club, 8.1, false),
+        ]
+        return drives.map { drive in
+            var trip = Trip(purpose: drive.review && drive.to != club ? .business : .personal,
+                            startedAt: now.addingTimeInterval(-drive.hoursAgo * 3600))
+            trip.endedAt = trip.startedAt.addingTimeInterval(drive.km * 75)
+            trip.gpsMeters = drive.km * 1000
+            trip.start = drive.from
+            trip.end = drive.to
+            trip.needsReview = drive.review
+            return trip
+        }
     }
 
     static let stations = [

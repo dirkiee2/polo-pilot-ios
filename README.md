@@ -6,6 +6,7 @@ kilometers en je geschatte bereik op het CarPlay-dashboard. Na afloop komt de ri
 ## Functies
 - **Auto**: beginscherm met je auto (een Polo als hologram, of je eigen uitgeknipte foto), geschat bereik, snelknoppen, grafieken, APK en onderhoud.
 - **Rit**: kilometers via GPS, ook bij een vergrendeld scherm. Pauzemelding na 2 uur en waarschuwing bij 60 km reserve, uitgesproken via de auto.
+- **Ritten vanzelf**: opdrachten voor Siri en Opdrachten (*Start rit*, *Auto verlaten*, *Rond rit af*, *Getankt*, *Waar staat mijn auto?*). Met twee automatiseringen start en stopt een rit met CarPlay; de app legt dat uit bij *Instellingen › Ritten vanzelf*.
 - **CarPlay**: Live Activity op het dashboard en een widget met pauzeknop.
 - **Ritten**: route op de kaart met pauzes en tankbeurten, rijtijd, gemiddelde en hoogste snelheid, kilometerstanden, adressen, privé of zakelijk, en export als CSV.
 - **Statistiek**: kilometers, rijtijd, verbruik en kosten per maand, per jaar of in totaal.

@@ -85,6 +85,7 @@ private struct StartTripView: View {
 
 /// Waar de vorige rit eindigde, staat de auto.
 private struct ParkedCar: View {
+    @Environment(TripController.self) private var controller
     let spot: Place
     let since: Date?
 
@@ -96,7 +97,7 @@ private struct ParkedCar: View {
                 Label {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Loop naar de auto").font(.headline)
-                        Text(spot.address ?? "Laatste plek volgens GPS").font(.subheadline).foregroundStyle(.white.opacity(0.75))
+                        Text(PlaceRules.label(spot, in: controller.places) ?? "Laatste plek volgens GPS").font(.subheadline).foregroundStyle(.white.opacity(0.75))
                         if let since { Text("Sinds \(Dutch.day(since)), \(Dutch.clock(since))").font(.caption).foregroundStyle(.white.opacity(0.75)) }
                     }
                 } icon: {

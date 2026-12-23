@@ -58,6 +58,7 @@ struct RootView: View {
             // Wie de app tijdens een rit opent, wil de rit zien.
             if controller.active != nil { tab = .trip }
         }
+        .sheet(isPresented: $controller.showsRefuel) { RefuelSheet() }
         .alert("Let op", isPresented: Binding(get: { controller.problem != nil }, set: { if !$0 { controller.problem = nil } })) {
             Button("Oké") {}
         } message: {
@@ -70,10 +71,10 @@ extension AppTab {
     static var initial: AppTab {
         #if DEBUG
         switch Demo.screen {
-        case "ritten", "kaart", "toevoegen", "splitsen", "sluitcontrole": return .log
+        case "ritten", "kaart", "toevoegen", "splitsen", "sluitcontrole", "nakijken": return .log
         case "statistiek": return .stats
         case "tanken", "getankt": return .fuel
-        case "auto", "auto-rijdt", "auto-leeg", "auto-onder", "instellingen", "startvenster": return .car
+        case "auto", "auto-rijdt", "auto-leeg", "auto-onder", "instellingen", "startvenster", "plekken", "instelhulp": return .car
         default: return .trip
         }
         #else

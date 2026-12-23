@@ -55,7 +55,7 @@ struct CarScreen: View {
         }
         #if DEBUG
         .onAppear {
-            if Demo.screen == "instellingen" { sheet = .settings }
+            if ["instellingen", "plekken", "instelhulp"].contains(Demo.screen ?? "") { sheet = .settings }
             if Demo.screen == "startvenster" { sheet = .start }
         }
         #endif
@@ -88,7 +88,7 @@ struct CarScreen: View {
         if let active = controller.active {
             return (active.pausedAt == nil ? "Onderweg" : "Pauze") + " · \(Dutch.number(active.trip.gpsMeters / 1000)) km"
         }
-        return controller.trips.first?.end?.address.map { "Bij \($0)" } ?? "Geparkeerd"
+        return PlaceRules.label(controller.trips.first?.end, in: controller.places).map { "Bij \($0)" } ?? "Geparkeerd"
     }
 
     private var actions: some View {

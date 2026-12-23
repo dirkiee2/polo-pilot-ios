@@ -64,13 +64,37 @@ Zie bijvoorbeeld [MyToyota](https://www.toyota.co.uk/owners/connectivity/my-toyo
 - **Adressen** van ritten en tankbeurten worden één voor één opgezocht, nieuwste eerst. Binnen 50 meter van een bekend adres
   is geen aanvraag nodig. Na een fout wacht de app 5 minuten, daarna steeds het dubbele tot een uur.
 
+## Ritten vanzelf
+Gekozen: twee automatiseringen in Opdrachten die de gebruiker zelf aanmaakt (CarPlay verbindt: *Start rit*, verbroken: *Auto verlaten*).
+Zonder CarPlay-toestemming van Apple is er geen andere manier om het verbinden te zien.
+
+- **Verbinding weg is eerst een pauze.** Een tankstop met contact uit verbreekt CarPlay ook. Na 30 minuten stilstand is de rit klaar,
+  met de tijd van aankomst en zonder kilometerstand. Controle gebeurt bij elke tik van de klok, bij openen en bij een herstart.
+- **Weer wegrijden** of opnieuw verbinden hervat de rit. Korter dan een minuut weg is geen pauze.
+- **Nakijken:** ritten die vanzelf begonnen of eindigden, krijgen een markering tot je de soort bevestigt.
+- **Geen GPS:** kan iOS de GPS op de achtergrond weigeren, dan volgt na 90 seconden een melding. De app openen start de opname.
+- **Zonder CarPlay** (optioneel, alleen met *Altijd*): een grote verplaatsing of snelheid boven 8 m/s geeft hooguit eens per
+  2 uur de vraag of je rijdt. De app start nooit zelf een rit, want je kunt ook in de trein zitten.
+- **Onzeker tot de proef in de auto:** of de automatiseringen altijd afgaan en of de GPS met vergrendeld scherm meteen start.
+
+## Vaste plekken en nakijken
+- **Plek:** een naam, soort en straal (standaard 150 meter). Bij overlap wint de dichtstbijzijnde. Een ingetypt adres zonder
+  positie hoort bij geen plek.
+- **Namen** vervangen het adres in de app. De CSV houdt het volledige adres, want dat is nodig voor de rittenregistratie.
+- **Voorstel** bij een vanzelf begonnen rit: eerst je laatste bevestigde keuze tussen dezelfde twee plekken, heen of terug.
+  Anders is thuis en werk zakelijk, zoals woon-werk telt bij een auto van de zaak. Anders geen voorstel.
+  Wie zelf startte, houdt zijn gekozen soort.
+- **Naam geven:** een aankomstplek die drie keer voorkwam (binnen 150 meter) wordt voorgesteld.
+- **Nakijken:** een voorstel blijft een voorstel tot je Privé of Zakelijk kiest, in *Nakijken* of in de rit.
+- **Bewaren:** in `plekken.json`, en in elke back-up als optioneel veld. Oude back-ups blijven leesbaar.
+
 ## Privacy
 - Het kenteken staat alleen op de iPhone en gaat alleen op verzoek naar de RDW. Het hoort niet in deze repo.
 - De route staat alleen op de iPhone, is uit te zetten en verdwijnt samen met de rit.
-- Een back-up is één JSON-bestand met ritten, routes, tankbeurten, auto, kenteken en foto, zonder de lopende rit. Jij kiest waar het blijft.
+- Een back-up is één JSON-bestand met ritten, routes, tankbeurten, vaste plekken, auto, kenteken en foto, zonder de lopende rit. Jij kiest waar het blijft.
 - Bij het noteren van een tankbeurt zoekt Apple Kaarten het tankstation waar je staat.
 - Adressen worden opgezocht via Apple. Tankprijzen worden alleen op verzoek opgehaald, met een afgerond zoekpunt.
 - Kenteken, sleutels en certificaten horen niet in deze openbare repo.
 
 ## Buiten versie 1.0
-Volledige CarPlay-app, automatisch starten bij CarPlay-verbinding, routeberekening langs tankstations en OBD2.
+Volledige CarPlay-app, routeberekening langs tankstations en OBD2.

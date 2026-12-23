@@ -54,6 +54,8 @@ public enum TripEvent: Equatable, Sendable {
     case automaticBreak(minutes: Int)
     case automaticResume
     case stillParked
+    /// De auto is verlaten en staat lang genoeg stil: de rit kan worden afgerond.
+    case finishDue
 }
 
 /// Een lopende rit. Alle regels staan hier, zodat ze zonder telefoon te testen zijn.
@@ -61,6 +63,10 @@ public struct ActiveTrip: Codable, Equatable, Sendable {
     public static let autoBreakSeconds: TimeInterval = 15 * 60
     public static let parkedReminderSeconds: TimeInterval = 45 * 60
     public static let abandonSeconds: TimeInterval = 4 * 3600
+    /// Zo lang stil na *Auto verlaten* en de rit is klaar. Korter knipt een tankstop de rit in tweeën.
+    public static let finishSeconds: TimeInterval = 30 * 60
+    /// Korter weg dan dit is een haperende verbinding, geen pauze.
+    static let flickerSeconds: TimeInterval = 60
     static let rollOutSeconds: TimeInterval = 3 * 60
     static let routeInterval: TimeInterval = 4
     static let reminderInterval: TimeInterval = 30 * 60
@@ -81,6 +87,8 @@ public struct ActiveTrip: Codable, Equatable, Sendable {
     /// Routepunten die nog naar het routebestand moeten. Optioneel, zodat een rit uit build 2 leesbaar blijft.
     private var pendingRoute: [RoutePoint]?
     private var lastRouteTime: Date?
+    /// Optioneel, zodat een rit uit build 3 en 4 leesbaar blijft.
+    private var parkedFinish: Bool?
 
     public init(trip: Trip, plan: TripPlan) {
         self.trip = trip
@@ -114,8 +122,30 @@ public struct ActiveTrip: Codable, Equatable, Sendable {
         parkedReported = false
     }
 
+    public var finishesWhenParked: Bool { parkedFinish ?? false }
+
+    /// De telefoon verliest de auto: eerst pauze. Pas na lang stilstaan volgt `finishDue`.
+    public mutating func leaveCar(at now: Date) {
+        pause(at: arrival(at: now))
+        parkedFinish = true
+    }
+
+    /// De auto is weer verbonden na `leaveCar`. Een pauze die de bestuurder zelf begon, blijft staan.
+    public mutating func returnToCar(at now: Date) {
+        guard finishesWhenParked, let start = pausedAt else { return }
+        guard now.timeIntervalSince(start) < Self.flickerSeconds else { return resume(at: now) }
+        pausedAt = nil
+        parkedFinish = nil
+    }
+
+    public func isFinishDue(at now: Date) -> Bool {
+        guard finishesWhenParked, let pausedAt else { return false }
+        return now.timeIntervalSince(max(pausedAt, anchor?.time ?? pausedAt)) >= Self.finishSeconds
+    }
+
     public mutating func resume(at now: Date) {
         guard let start = pausedAt else { return }
+        parkedFinish = nil
         let end = max(now, start)
         trip.breaks.append(Break(start: start, end: end))
         pausedAt = nil
@@ -134,7 +164,8 @@ public struct ActiveTrip: Codable, Equatable, Sendable {
     }
 
     public func arrival(at now: Date) -> Date {
-        if let pausedAt { return pausedAt }
+        // Na *Auto verlaten* kan de auto nog even naar de parkeerplek zijn gerold.
+        if let pausedAt { return finishesWhenParked ? max(pausedAt, anchor?.time ?? pausedAt) : pausedAt }
         if let anchor, now.timeIntervalSince(anchor.time) >= 10 * 60 { return max(anchor.time, trip.startedAt) }
         return max(now, trip.startedAt)
     }
@@ -166,6 +197,8 @@ public struct ActiveTrip: Codable, Equatable, Sendable {
                     record(sample)
                     continue
                 }
+                // Was de rit al klaar om af te ronden, dan hoort deze beweging er niet meer bij.
+                if isFinishDue(at: sample.time) { break }
                 // Alleen echt wegrijden hervat de rit. Een wandelingetje of GPS-ruis niet.
                 guard (sample.speed ?? 0) >= 5, distance >= 300, distance / elapsed <= 70 else { continue }
                 resume(at: sample.time)
@@ -223,6 +256,7 @@ public struct ActiveTrip: Codable, Equatable, Sendable {
 
     /// Controleert de tijdgebonden meldingen. Mag zo vaak als nodig worden aangeroepen.
     public mutating func check(at now: Date) -> [TripEvent] {
+        if isFinishDue(at: now) { return [.finishDue] }
         var events: [TripEvent] = []
         if idleSeconds(at: now) >= Self.parkedReminderSeconds, !parkedReported {
             parkedReported = true

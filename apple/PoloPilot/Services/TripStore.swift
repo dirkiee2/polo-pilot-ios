@@ -28,6 +28,11 @@ struct TripStore {
     func loadRefuels() throws -> [Refuel] { try load([Refuel].self, from: refuelsFile) ?? [] }
     func save(refuels: [Refuel]) throws { try write(refuels, to: refuelsFile) }
 
+    private var placesFile: URL { folder.appending(path: "plekken.json") }
+
+    func loadPlaces() throws -> [KnownPlace] { try load([KnownPlace].self, from: placesFile) ?? [] }
+    func save(places: [KnownPlace]) throws { try write(places, to: placesFile) }
+
     private var carFile: URL { folder.appending(path: "auto.json") }
     private var photoFile: URL { folder.appending(path: "auto.png") }
 
@@ -47,7 +52,7 @@ struct TripStore {
     // MARK: - Back-up
 
     /// Leest de routes en de foto erbij. Lukt dat lezen niet, dan is er geen halve back-up maar een fout.
-    func backup(trips: [Trip], refuels: [Refuel], car: Car?, at date: Date) throws -> Backup {
+    func backup(trips: [Trip], refuels: [Refuel], car: Car?, places: [KnownPlace] = [], at date: Date) throws -> Backup {
         var routes: [String: String] = [:]
         for trip in trips {
             let file = routeFile(trip.id)
@@ -56,7 +61,7 @@ struct TripStore {
             routes[trip.id.uuidString] = String(decoding: try Data(contentsOf: file), as: UTF8.self)
         }
         let photo = FileManager.default.fileExists(atPath: photoFile.path) ? try Data(contentsOf: photoFile) : nil
-        return Backup(createdAt: date, trips: trips, refuels: refuels, car: car, routes: routes, photo: photo)
+        return Backup(createdAt: date, trips: trips, refuels: refuels, car: car, routes: routes, photo: photo, places: places)
     }
 
     /// Volgorde: eerst alles wat bij een rit hoort, als laatste de ritten zelf.
@@ -70,6 +75,7 @@ struct TripStore {
         if let photo, !FileManager.default.fileExists(atPath: photoFile.path) { try save(photo: photo) }
         try save(refuels: restore.refuels)
         try save(car: restore.car)
+        try save(places: restore.places)
         try save(trips: restore.trips)
     }
 

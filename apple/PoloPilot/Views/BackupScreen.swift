@@ -38,7 +38,7 @@ private struct AutoBackupSection: View {
         } header: {
             Text("Automatisch")
         } footer: {
-            Text("Na een rit of tankbeurt bewaart de app een back-up in de map die je kiest, bijvoorbeeld in iCloud Drive. De vorige versie blijft ook staan. Het bestand bevat je ritten, routes en kenteken.")
+            Text("Na een rit of tankbeurt bewaart de app een back-up in de map die je kiest, bijvoorbeeld in iCloud Drive. De vorige versie blijft ook staan. Het bestand bevat je ritten, routes, vaste plekken en kenteken.")
         }
     }
 }
@@ -63,7 +63,7 @@ private struct ManualBackupSection: View {
         } header: {
             Text("Zelf bewaren")
         } footer: {
-            Text("Hierin zitten je ritten, routes, tankbeurten en je auto met kenteken en foto. Een rit die nog loopt, zit er niet in. Bewaar het bestand zelf, bijvoorbeeld in Bestanden.")
+            Text("Hierin zitten je ritten, routes, tankbeurten, vaste plekken en je auto met kenteken en foto. Een rit die nog loopt, zit er niet in. Bewaar het bestand zelf, bijvoorbeeld in Bestanden.")
         }
     }
 
@@ -154,6 +154,7 @@ private struct RestoreSection: View {
         let trips = restore.newTrips == 1 ? "1 rit" : "\(restore.newTrips) ritten"
         let refuels = restore.newRefuels == 1 ? "1 tankbeurt" : "\(restore.newRefuels) tankbeurten"
         let present = restore.alreadyPresent == 1 ? "1 staat er al." : "\(restore.alreadyPresent) staan er al."
-        return "\(trips) en \(refuels) erbij. \(present)"
+        let places = restore.newPlaces == 0 ? "" : restore.newPlaces == 1 ? " Ook 1 vaste plek." : " Ook \(restore.newPlaces) vaste plekken."
+        return "\(trips) en \(refuels) erbij. \(present)\(places)"
     }
 }

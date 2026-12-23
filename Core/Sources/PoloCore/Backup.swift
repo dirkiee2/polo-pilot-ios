@@ -17,8 +17,11 @@ public struct Backup: Codable, Equatable, Sendable {
     /// UUID van de rit naar de tekst van het routebestand.
     public var routes: [String: String]
     public var photo: Data?
+    /// Ontbreekt in back-ups van voor de vaste plekken.
+    public var places: [KnownPlace]?
 
-    public init(createdAt: Date, trips: [Trip], refuels: [Refuel], car: Car?, routes: [String: String], photo: Data?) {
+    public init(createdAt: Date, trips: [Trip], refuels: [Refuel], car: Car?, routes: [String: String], photo: Data?,
+                places: [KnownPlace]? = nil) {
         version = Self.currentVersion
         self.createdAt = createdAt
         self.trips = trips
@@ -26,6 +29,7 @@ public struct Backup: Codable, Equatable, Sendable {
         self.car = car
         self.routes = routes
         self.photo = photo
+        self.places = places
     }
 
     public func encoded() throws -> Data { try JSONEncoder().encode(self) }

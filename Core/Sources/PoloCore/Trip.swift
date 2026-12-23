@@ -56,6 +56,8 @@ public struct Trip: Codable, Identifiable, Equatable, Sendable {
     public var note: String
     /// Achteraf zelf ingevoerd. De afstand zonder kilometerstanden komt dan niet uit GPS.
     public var isManual: Bool
+    /// Vanzelf begonnen of afgerond: de soort is nog niet door de bestuurder bevestigd.
+    public var needsReview: Bool
 
     public init(id: UUID = UUID(), purpose: TripPurpose = .personal, startedAt: Date, startOdometer: Int? = nil) {
         self.id = id
@@ -67,6 +69,7 @@ public struct Trip: Codable, Identifiable, Equatable, Sendable {
         breaks = []
         note = ""
         isManual = false
+        needsReview = false
     }
 
     /// Alleen velden met een vanzelfsprekende standaardwaarde mogen ontbreken.
@@ -88,6 +91,7 @@ public struct Trip: Codable, Identifiable, Equatable, Sendable {
         pricePerLiter = try values.decodeIfPresent(Double.self, forKey: .pricePerLiter)
         note = try values.decodeIfPresent(String.self, forKey: .note) ?? ""
         isManual = try values.decodeIfPresent(Bool.self, forKey: .isManual) ?? false
+        needsReview = try values.decodeIfPresent(Bool.self, forKey: .needsReview) ?? false
     }
 
     public var odometerKm: Int? {

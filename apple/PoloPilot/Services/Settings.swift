@@ -14,6 +14,11 @@ final class Settings {
     var recordsRoute: Bool { didSet { defaults.set(recordsRoute, forKey: "recordsRoute") } }
     var grade: FuelGrade { didSet { defaults.set(grade.rawValue, forKey: "grade") } }
     var askedAlways: Bool { didSet { defaults.set(askedAlways, forKey: "askedAlways") } }
+    var detectsDrives: Bool { didSet { defaults.set(detectsDrives, forKey: "detectsDrives") } }
+    var lastDriveSuggestion: Date? { didSet { defaults.set(lastDriveSuggestion, forKey: "lastDriveSuggestion") } }
+    /// Wanneer de opdrachten voor het laatst echt draaiden, zodat je ziet of de automatisering werkt.
+    var lastStartShortcut: Date? { didSet { defaults.set(lastStartShortcut, forKey: "lastStartShortcut") } }
+    var lastLeaveShortcut: Date? { didSet { defaults.set(lastLeaveShortcut, forKey: "lastLeaveShortcut") } }
     var tankerkoenigKey: String { didSet { Keychain.save(tankerkoenigKey) } }
 
     init(defaults: UserDefaults = .standard) {
@@ -24,6 +29,10 @@ final class Settings {
         recordsRoute = defaults.object(forKey: "recordsRoute") as? Bool ?? true
         grade = defaults.string(forKey: "grade").flatMap(FuelGrade.init) ?? .e10
         askedAlways = defaults.bool(forKey: "askedAlways")
+        detectsDrives = defaults.bool(forKey: "detectsDrives")
+        lastDriveSuggestion = defaults.object(forKey: "lastDriveSuggestion") as? Date
+        lastStartShortcut = defaults.object(forKey: "lastStartShortcut") as? Date
+        lastLeaveShortcut = defaults.object(forKey: "lastLeaveShortcut") as? Date
         tankerkoenigKey = Keychain.load() ?? ""
     }
 

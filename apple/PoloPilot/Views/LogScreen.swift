@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Waar je in het tabblad Ritten heen kunt.
 enum LogRoute: Hashable {
-    case trip(UUID), check
+    case trip(UUID), check, review
 }
 
 struct LogScreen: View {
@@ -17,6 +17,7 @@ struct LogScreen: View {
     var body: some View {
         NavigationStack(path: $path) {
             List {
+                reviewRow
                 if issueCount > 0 {
                     NavigationLink(value: LogRoute.check) {
                         Label(issueCount == 1 ? "1 kilometerstand sluit niet aan" : "\(issueCount) kilometerstanden sluiten niet aan",
@@ -58,6 +59,7 @@ struct LogScreen: View {
             .navigationDestination(for: LogRoute.self) { route in
                 switch route {
                 case .check: OdometerCheckScreen()
+                case .review: ReviewScreen()
                 case .trip(let id):
                     // Na splitsen verandert de eindtijd. Dan beginnen de invoervelden en de kaart opnieuw.
                     if let trip = controller.trips.first(where: { $0.id == id }) { TripDetail(trip: trip).id(trip.endedAt) }
@@ -97,10 +99,21 @@ struct LogScreen: View {
             case "kaart", "splitsen": if let id = controller.trips.first?.id { path = [.trip(id)] }
             case "toevoegen": showsAdd = true
             case "sluitcontrole": path = [.check]
+            case "nakijken": path = [.review]
             default: break
             }
         }
         #endif
+    }
+
+    @ViewBuilder private var reviewRow: some View {
+        let count = controller.trips.filter(\.needsReview).count
+        if count > 0 {
+            NavigationLink(value: LogRoute.review) {
+                Label(count == 1 ? "1 rit nakijken" : "\(count) ritten nakijken", systemImage: "checklist")
+                    .font(.headline).foregroundStyle(Color.pilot)
+            }
+        }
     }
 
     private var months: [(start: Date, trips: [Trip])] {
@@ -129,6 +142,7 @@ struct CSVFile: Transferable {
 }
 
 private struct TripRow: View {
+    @Environment(TripController.self) private var controller
     let trip: Trip
 
     var body: some View {
@@ -138,12 +152,19 @@ private struct TripRow: View {
                 Spacer()
                 Text("\(Dutch.number(trip.distanceKm)) km").font(.headline).monospacedDigit()
             }
-            Text("\(trip.start?.address ?? "Onbekend vertrek") → \(trip.end?.address ?? "onbekende aankomst")")
+            Text("\(name(trip.start) ?? "Onbekend vertrek") → \(name(trip.end) ?? "onbekende aankomst")")
                 .font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
-            Text(trip.purpose.label).font(.caption.weight(.semibold)).foregroundStyle(trip.purpose == .business ? Color.pilot : .secondary)
+            HStack {
+                Text(trip.purpose.label).font(.caption.weight(.semibold)).foregroundStyle(trip.purpose == .business ? Color.pilot : .secondary)
+                if trip.needsReview {
+                    Label("Nakijken", systemImage: "questionmark.circle.fill").font(.caption.weight(.semibold)).foregroundStyle(Color.warning)
+                }
+            }
         }
         .accessibilityElement(children: .combine)
     }
+
+    private func name(_ place: Place?) -> String? { PlaceRules.label(place, in: controller.places) }
 }
 
 private struct TripDetail: View {
@@ -151,6 +172,7 @@ private struct TripDetail: View {
     let trip: Trip
     @State private var route: Route?
     @State private var showsMap = false
+    @State private var newPlace: KnownPlace?
     @State private var startOdometer: String
     @State private var endOdometer: String
     @State private var consumption: String
@@ -197,7 +219,7 @@ private struct TripDetail: View {
                 .listRowBackground(Color.clear)
             }
             Section {
-                Picker("Soort rit", selection: bind(\.purpose)) {
+                Picker("Soort rit", selection: purpose) {
                     ForEach(TripPurpose.allCases, id: \.self) { Text($0.label) }
                 }
                 .pickerStyle(.segmented)
@@ -212,7 +234,9 @@ private struct TripDetail: View {
             }
             Section("Adressen") {
                 TextField("Vertrekadres", text: address(\.start), axis: .vertical)
+                placeRow(trip.start, "vertrek")
                 TextField("Aankomstadres", text: address(\.end), axis: .vertical)
+                placeRow(trip.end, "aankomst")
             }
             Section {
                 NumberField(title: "Beginstand", text: $startOdometer, unit: "km", whole: true)
@@ -243,6 +267,7 @@ private struct TripDetail: View {
             }
         }
         .task(id: trip.id) { route = await controller.route(of: trip.id) }
+        .sheet(item: $newPlace) { PlaceEditor(place: $0) }
         .fullScreenCover(isPresented: $showsMap) {
             if let route { RouteMapScreen(trip: trip, route: route, refuels: refuels) }
         }
@@ -262,6 +287,26 @@ private struct TripDetail: View {
     }
 
     private func edit(_ change: (inout Trip) -> Void) { controller.edit(trip.id, change) }
+
+    /// Zelf de soort kiezen telt als nakijken.
+    private var purpose: Binding<TripPurpose> {
+        Binding(get: { trip.purpose }, set: { new in
+            edit {
+                $0.purpose = new
+                $0.needsReview = false
+            }
+        })
+    }
+
+    @ViewBuilder private func placeRow(_ place: Place?, _ end: String) -> some View {
+        if let known = PlaceRules.match(place, in: controller.places) {
+            Label(known.name, systemImage: known.kind.symbol).foregroundStyle(.secondary)
+                .accessibilityLabel("Vaste plek bij \(end): \(known.name)")
+        } else if let place, place.hasLocation {
+            Button("Bewaar als vaste plek", systemImage: "mappin.and.ellipse") { newPlace = .new(at: place) }
+                .accessibilityLabel("Bewaar \(end) als vaste plek")
+        }
+    }
 
     private func bind<Value: Sendable>(_ path: WritableKeyPath<Trip, Value> & Sendable) -> Binding<Value> {
         Binding(get: { trip[keyPath: path] }, set: { new in edit { $0[keyPath: path] = new } })

@@ -213,3 +213,108 @@ private func drive(_ active: inout ActiveTrip, from km: Double, to end: Double, 
         #expect(copy.anchor?.latitude == a.anchor?.latitude)
     }
 }
+
+@Suite struct SlimStoppen {
+    /// Verbinding weg op de parkeerplaats, met stilstand en een wandeling erna.
+    private func parked(_ a: inout ActiveTrip, at km: Double, from seconds: Double, minutes: Int) {
+        a.leaveCar(at: t0 + seconds)
+        for minute in 1...minutes {
+            let time = seconds + Double(minute) * 60
+            #expect(a.receive([at(km + 0.02, time, speed: 1)], now: t0 + time) != [.automaticResume])
+        }
+    }
+
+    @Test func tankstopSplitstDeRitNiet() {
+        var a = trip()
+        let (_, stop) = drive(&a, from: 0, to: 60, start: 0)
+        parked(&a, at: 60, from: stop, minutes: 10)
+        #expect(a.check(at: t0 + stop + 600).isEmpty)
+        a.returnToCar(at: t0 + stop + 600)
+        #expect(a.pausedAt == nil && !a.finishesWhenParked)
+
+        let (events, end) = drive(&a, from: 62, to: 120, start: stop + 660)
+        #expect(events.isEmpty)
+        parked(&a, at: 120, from: end, minutes: 29)
+        #expect(a.check(at: t0 + end + 1799).isEmpty)
+        #expect(a.check(at: t0 + end + 1800) == [.finishDue])
+
+        // Ook uren later, bijvoorbeeld na een herstart, geldt het moment van aankomst.
+        let result = a.finished(at: t0 + end + 20_000)
+        #expect(result.endedAt == t0 + end)
+        #expect(result.breaks == [Break(start: t0 + stop, end: t0 + stop + 600)])
+        #expect(abs(result.gpsMeters - 120_000) < 100)
+    }
+
+    @Test func wegrijdenZonderVerbindingHervat() {
+        var a = trip()
+        let (_, stop) = drive(&a, from: 0, to: 60, start: 0)
+        parked(&a, at: 60, from: stop, minutes: 10)
+        #expect(a.receive([at(61, stop + 660)], now: t0 + stop + 660) == [.automaticResume])
+        #expect(!a.finishesWhenParked)
+        #expect(a.trip.breaks == [Break(start: t0 + stop, end: t0 + stop + 660)])
+        #expect(a.check(at: t0 + stop + 3000).isEmpty)
+    }
+
+    @Test func rijdenNaDertigMinutenHoortNietMeerBijDeRit() {
+        var a = trip()
+        let (_, stop) = drive(&a, from: 0, to: 60, start: 0)
+        a.leaveCar(at: t0 + stop)
+        #expect(a.receive([at(75, stop + 7200)], now: t0 + stop + 7200) == [.finishDue])
+        #expect(a.finished(at: t0 + stop + 7200).endedAt == t0 + stop)
+        #expect(abs(a.trip.gpsMeters - 60_000) < 5)
+    }
+
+    @Test func haperendeVerbindingIsGeenPauze() {
+        var a = trip()
+        _ = a.receive([at(0, 0)], now: t0)
+        a.leaveCar(at: t0 + 60)
+        a.returnToCar(at: t0 + 90)
+        #expect(a.pausedAt == nil && a.trip.breaks.isEmpty)
+        #expect(a.breakDueAt == t0 + 7200)
+    }
+
+    @Test func eigenPauzeBlijftStaanBijVerbinden() {
+        var a = trip()
+        a.pause(at: t0 + 600)
+        a.returnToCar(at: t0 + 900)
+        #expect(a.pausedAt == t0 + 600)
+        #expect(a.check(at: t0 + 3000).isEmpty)
+    }
+
+    @Test func alLangStilGebruiktHetMomentVanStilstaan() {
+        var a = trip()
+        let (_, end) = drive(&a, from: 0, to: 60, start: 0)
+        a.leaveCar(at: t0 + end + 900)
+        #expect(a.pausedAt == t0 + end)
+    }
+
+    @Test func vlagOverleeftOpslaan() throws {
+        var a = trip()
+        a.leaveCar(at: t0 + 60)
+        let copy = try JSONDecoder().decode(ActiveTrip.self, from: JSONEncoder().encode(a))
+        #expect(copy.finishesWhenParked)
+        #expect(copy.isFinishDue(at: t0 + 1860))
+    }
+}
+
+@Suite struct RitHerkennen {
+    private let arrival = Place(latitude: 50, longitude: 8)
+
+    private func suggests(_ sample: GeoSample, last: Date? = nil, now: Double = 1000, arrival: Place?) -> Bool {
+        DriveDetection.shouldSuggest(sample, lastArrival: arrival, lastSuggestion: last, now: t0 + now)
+    }
+
+    @Test func snelheidOfAfstandEnJongGenoeg() {
+        #expect(suggests(at(0, 990, speed: 9), arrival: nil))
+        #expect(!suggests(at(0, 990, speed: 8), arrival: arrival))
+        #expect(suggests(at(1.2, 990, speed: nil, accuracy: 100), arrival: arrival))
+        #expect(!suggests(at(1.2, 990, speed: nil, accuracy: 500), arrival: arrival))
+        #expect(!suggests(at(1.2, 800, speed: 30), arrival: arrival))
+        #expect(!suggests(at(5, 990, speed: nil), arrival: Place(latitude: 0, longitude: 0, address: "Ingetypt")))
+    }
+
+    @Test func hooguitEensPerTweeUur() {
+        #expect(!suggests(at(0, 990), last: t0, now: 1000, arrival: nil))
+        #expect(suggests(at(0, 7190), last: t0, now: 7200, arrival: nil))
+    }
+}

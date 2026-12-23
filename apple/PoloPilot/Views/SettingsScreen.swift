@@ -7,6 +7,10 @@ struct SettingsScreen: View {
     @Environment(Settings.self) private var settings
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    #if DEBUG
+    @State private var showsPlaces = false
+    @State private var showsGuide = false
+    #endif
 
     var body: some View {
         @Bindable var settings = settings
@@ -16,6 +20,16 @@ struct SettingsScreen: View {
                     NavigationLink { CarSettings(car: controller.car) } label: { Label("Mijn auto", systemImage: "car.side.fill") }
                 } footer: {
                     Text("Kenteken, foto, tankinhoud en onderhoud.")
+                }
+                Section {
+                    NavigationLink { AutomationGuide() } label: { Label("Ritten vanzelf", systemImage: "wand.and.sparkles") }
+                } footer: {
+                    Text("Start en stop je rit vanzelf met CarPlay.")
+                }
+                Section {
+                    NavigationLink { PlacesScreen() } label: { Label("Vaste plekken", systemImage: "mappin.and.ellipse") }
+                } footer: {
+                    Text("Geef plekken zoals thuis en werk een naam.")
                 }
                 Section {
                     Stepper("Pauze na \(Dutch.duration(Double(settings.breakMinutes) * 60))", value: $settings.breakMinutes, in: 30...180, step: 15)
@@ -72,6 +86,12 @@ struct SettingsScreen: View {
                     Text("Technische meldingen met tijd, om een fout te onderzoeken. Er staan geen locaties of kenteken in.")
                 }
             }
+            #if DEBUG
+            .navigationDestination(isPresented: $showsPlaces) { PlacesScreen() }
+            .onAppear { if Demo.screen == "plekken" { showsPlaces = true } }
+            .navigationDestination(isPresented: $showsGuide) { AutomationGuide() }
+            .onAppear { if Demo.screen == "instelhulp" { showsGuide = true } }
+            #endif
             .navigationTitle("Instellingen")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Sluit", role: .close) { dismiss() } } }
@@ -94,7 +114,7 @@ struct SettingsScreen: View {
         } header: {
             Text("Na een herstart")
         } footer: {
-            Text("Sluit iOS de app tijdens een rit, dan stopt de opname. Met locatie op Altijd kan iOS de app weer starten en loopt de rit door. De app gebruikt dit alleen tijdens een rit.")
+            Text("Sluit iOS de app tijdens een rit, dan stopt de opname. Met locatie op Altijd kan iOS de app weer starten en loopt de rit door. De app gebruikt dit tijdens een rit, en zonder rit alleen als je ritten laat herkennen.")
         }
     }
 }

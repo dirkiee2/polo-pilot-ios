@@ -7,14 +7,20 @@ final class Announcer: NSObject {
     private let synthesizer = AVSpeechSynthesizer()
     private static let breakID = "pauze"
     private static let renewalID = "verversen"
+    private static let gpsID = "gps"
+    /// Meldingen van deze soort krijgen de knop *Start rit*.
+    nonisolated static let driveCategory = "rijden"
+    nonisolated static let startAction = "start"
+    nonisolated static let testID = "test"
 
     override init() {
         super.init()
         synthesizer.delegate = self
     }
 
-    static func askPermission() async {
-        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+    @discardableResult
+    static func askPermission() async -> Bool {
+        (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
     }
 
     func speak(_ text: String) {
@@ -47,15 +53,30 @@ final class Announcer: NSObject {
              trigger: UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false))
     }
 
+    /// Wordt ingetrokken zodra de eerste GPS-meting binnen is.
+    func scheduleGPSWarning(after seconds: TimeInterval) {
+        send("Rit loopt, maar GPS staat stil", "Tik om de route op te nemen.", id: Self.gpsID,
+             trigger: UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false))
+    }
+
+    func cancelGPSWarning() {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.gpsID])
+    }
+
+    func suggestDrive() {
+        send("Rij je?", "Tik om je rit op te nemen.", id: "rijd-je", category: Self.driveCategory, trigger: nil)
+    }
+
     func cancelBreak() {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.breakID])
     }
 
-    private func send(_ title: String, _ body: String, id: String, trigger: UNNotificationTrigger?) {
+    private func send(_ title: String, _ body: String, id: String, category: String = "", trigger: UNNotificationTrigger?) {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.sound = .default
+        content.categoryIdentifier = category
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
     }
 }

@@ -7,6 +7,8 @@ options:
     icon:
       file: true
       buildPhase: resources
+  # Zonder dit zoekt Siri de zinnen van de opdrachten als Engels.
+  developmentLanguage: nl
 packages:
   PoloCore:
     path: ../Core

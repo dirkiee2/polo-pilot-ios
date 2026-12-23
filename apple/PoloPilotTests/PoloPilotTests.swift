@@ -422,3 +422,149 @@ extension RitTests {
         #expect(!text.contains("regel (0)"))
     }
 }
+
+/// Bij `RitTests`, omdat elke nieuwe controller de opdrachten overneemt.
+extension RitTests {
+    @Test func opdrachtenStartenHervattenEnRondenAf() async throws {
+        let store = temporaryStore()
+        let controller = TripController(store: store, settings: settings())
+        controller.save(Refuel(date: Date().addingTimeInterval(-3600), liters: 30, odometer: 48_000))
+
+        _ = try await StartTripIntent().perform()
+        #expect(controller.active?.trip.needsReview == true)
+        #expect(controller.active?.trip.startOdometer == 48_000)
+        #expect(controller.settings.lastStartShortcut != nil)
+        let id = controller.active?.trip.id
+
+        _ = try await LeaveCarIntent().perform()
+        #expect(controller.active?.pausedAt != nil)
+        #expect(controller.active?.finishesWhenParked == true)
+        #expect(controller.settings.lastLeaveShortcut != nil)
+
+        _ = try await StartTripIntent().perform()
+        #expect(controller.active?.trip.id == id)
+        #expect(controller.active?.pausedAt == nil)
+        #expect(controller.active?.finishesWhenParked == false)
+        #expect(controller.startAutomatically() == .alreadyRunning)
+
+        _ = try await FinishTripIntent().perform()
+        #expect(controller.active == nil)
+        #expect(controller.trips.first?.needsReview == true)
+        #expect(controller.trips.first?.endOdometer == nil)
+        #expect(TripController(store: store, settings: settings()).trips.count == 1)
+    }
+
+    @Test func eigenPauzeBlijftStaanBijStartOpdracht() {
+        let controller = TripController(store: temporaryStore(), settings: settings())
+        controller.start(TripStart())
+        controller.setBreak(true)
+        #expect(controller.startAutomatically() == .alreadyRunning)
+        #expect(controller.active?.pausedAt != nil)
+        #expect(controller.active?.trip.needsReview == false)
+        controller.discard()
+    }
+
+    @Test func naDertigMinutenStilstandIsDeRitBijHetLadenAfgerond() throws {
+        let store = temporaryStore()
+        let left = Date().addingTimeInterval(-40 * 60)
+        var parked = ActiveTrip(trip: Trip(startedAt: left.addingTimeInterval(-3600)), plan: TripPlan())
+        parked.leaveCar(at: left)
+        try store.save(active: parked)
+
+        let controller = TripController(store: store, settings: settings())
+        #expect(controller.active == nil)
+        #expect(controller.trips.map(\.id) == [parked.trip.id])
+        #expect(controller.trips.first?.endedAt == left)
+        #expect(controller.trips.first?.needsReview == true)
+        #expect(try store.loadActive() == nil)
+    }
+
+    @Test func startNaLangStilstaanBegintEenNieuweRit() throws {
+        let store = temporaryStore()
+        let controller = TripController(store: store, settings: settings())
+        var parked = ActiveTrip(trip: Trip(startedAt: Date().addingTimeInterval(-7200)), plan: TripPlan())
+        parked.leaveCar(at: Date().addingTimeInterval(-3600))
+        try store.save(active: parked)
+        let second = TripController(store: store, settings: controller.settings)
+        #expect(second.startAutomatically() == .started)
+        #expect(second.active?.trip.id != parked.trip.id)
+        #expect(second.trips.count == 1)
+        second.discard()
+    }
+}
+
+extension RitTests {
+    /// Verzonnen plekken, zo'n 11 km uit elkaar.
+    private var home: KnownPlace { KnownPlace(id: UUID(uuidString: "00000000-0000-0000-0000-000000000011")!, name: "Thuis", latitude: 52, longitude: 5, kind: .home) }
+    private var work: KnownPlace { KnownPlace(id: UUID(uuidString: "00000000-0000-0000-0000-000000000012")!, name: "Werk", latitude: 52.1, longitude: 5, kind: .work) }
+
+    @Test func vastePlekkenBlijvenBewaard() {
+        let store = temporaryStore()
+        let first = TripController(store: store, settings: settings())
+        var place = home
+        #expect(first.save(place))
+        place.radius = 250
+        #expect(first.save(place))
+        let second = TripController(store: store, settings: settings())
+        #expect(second.places == [place])
+        second.delete(place)
+        #expect(TripController(store: store, settings: settings()).places.isEmpty)
+    }
+
+    @Test func backupNeemtVastePlekkenMee() async throws {
+        let source = TripController(store: temporaryStore(), settings: settings())
+        source.save(home)
+        let file = try await source.backupFile()
+
+        let store = temporaryStore()
+        let target = TripController(store: store, settings: settings())
+        target.save(work)
+        let (backup, plan) = try await target.inspect(backup: file)
+        #expect(backup.places == [home])
+        #expect(plan.newPlaces == 1)
+        #expect(target.apply(backup))
+        #expect(TripController(store: store, settings: settings()).places == [work, home])
+        let (_, again) = try await target.inspect(backup: file)
+        #expect(again.newPlaces == 0)
+    }
+
+    /// Een rit van thuis die bij het werk is aangekomen en nog loopt.
+    private func arrivedAtWork(automatically: Bool, in store: TripStore) throws {
+        let now = Date()
+        var trip = Trip(startedAt: now.addingTimeInterval(-1800))
+        trip.start = home.place
+        trip.needsReview = automatically
+        var active = ActiveTrip(trip: trip, plan: TripPlan())
+        _ = active.receive([GeoSample(time: now.addingTimeInterval(-2), latitude: 52.1, longitude: 5, accuracy: 5, speed: 0)], now: now)
+        try store.save(active: active)
+    }
+
+    @Test func automatischeRitKrijgtEenVoorstelEnNakijkenZetDeVlagUit() throws {
+        let store = temporaryStore()
+        TripController(store: store, settings: settings()).save(home)
+        TripController(store: store, settings: settings()).save(work)
+        try arrivedAtWork(automatically: true, in: store)
+        let controller = TripController(store: store, settings: settings())
+        let trip = try #require(controller.finishAutomatically())
+        #expect(controller.trips.first?.purpose == .business)
+        #expect(controller.trips.first?.needsReview == true)
+
+        controller.edit(trip.id) {
+            $0.purpose = .personal
+            $0.needsReview = false
+        }
+        let saved = TripController(store: store, settings: settings()).trips.first
+        #expect(saved?.purpose == .personal)
+        #expect(saved?.needsReview == false)
+    }
+
+    @Test func zelfGestarteRitHoudtDeGekozenSoort() throws {
+        let store = temporaryStore()
+        TripController(store: store, settings: settings()).save(home)
+        TripController(store: store, settings: settings()).save(work)
+        try arrivedAtWork(automatically: false, in: store)
+        let controller = TripController(store: store, settings: settings())
+        _ = controller.finishAutomatically()
+        #expect(controller.trips.first?.purpose == .personal)
+    }
+}

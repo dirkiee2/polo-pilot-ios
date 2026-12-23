@@ -65,6 +65,17 @@ private func car(_ name: String) -> Car {
         #expect(result.newTrips == 0 && result.alreadyPresent == 5)
     }
 
+    @Test func plekkenKomenErbijEnDieOpHetToestelWinnen() {
+        let mine = KnownPlace(name: "Van mij", latitude: 52, longitude: 5)
+        var old = mine
+        old.name = "Oud"
+        let extra = KnownPlace(name: "Werk", latitude: 52.1, longitude: 5, kind: .work)
+        var copy = backup(trips: [])
+        copy.places = [old, extra, extra]
+        let result = copy.restore(into: [], refuels: [], car: Car(), places: [mine], existingRoutes: [])
+        #expect(result.places == [mine, extra] && result.newPlaces == 1)
+    }
+
     @Test func routesAlleenWaarZeOntbreken() {
         let routes = [trips[0].id.uuidString: "nieuw", trips[1].id.uuidString: "bestaat", UUID().uuidString: "zonder rit", "kapot": "x"]
         let result = backup(trips: [], routes: routes)

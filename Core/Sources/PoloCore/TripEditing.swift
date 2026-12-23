@@ -24,6 +24,7 @@ public enum TripEditing {
         result.endOdometer = last.endOdometer
         result.end = last.end
         result.hasGap = first.hasGap || last.hasGap
+        result.needsReview = first.needsReview || last.needsReview
         result.breaks = first.breaks + last.breaks
         if last.startedAt.timeIntervalSince(firstEnd) > minimumSeconds {
             result.breaks.append(Break(start: firstEnd, end: last.startedAt, automatic: true))

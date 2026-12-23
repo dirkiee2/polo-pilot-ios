@@ -48,12 +48,13 @@ Eerst een proef, dan pas de rest. Een app met alleen toestemming *Bij gebruik* m
 Ook melden gebruikers dat CarPlay-automatiseringen sinds iOS 26 soms niet afgaan.
 
 - [ ] **Proef:** opdracht *Start rit* via CarPlay, met vergrendelde iPhone en toestemming *Altijd*, tien keer achter elkaar.
-- [ ] **Opdrachten** *Start rit*, *Rond rit af*, *Getankt* en *Waar staat mijn auto?*, ook voor Siri.
-- [ ] **Slim stoppen.** Verbinding weg betekent eerst pauze. Pas na 30 minuten stilstand rondt de app de rit af op het moment van aankomst. Anders knipt elke tankstop een rit in tweeën.
-- [ ] **Terugval:** gaat de automatisering niet af, dan herkent de app rijden via grote verplaatsing en beweging en stelt hij de rit alsnog voor.
-- [ ] **Instelhulp** van drie stappen. Apple laat de gebruiker de automatisering zelf aanmaken; de app kan dat niet overnemen.
-- [ ] **Vaste plekken** (*Thuis*, *Werk*) met leesbare namen en een voorstel voor privé of zakelijk.
-- [ ] **Even nakijken:** automatische ritten krijgen een markering tot je de soort bevestigt.
+- [x] **Opdrachten** *Start rit*, *Auto verlaten*, *Rond rit af*, *Getankt* en *Waar staat mijn auto?*, ook voor Siri.
+- [x] **Slim stoppen.** Verbinding weg betekent eerst pauze. Pas na 30 minuten stilstand rondt de app de rit af op het moment van aankomst. Anders knipt elke tankstop een rit in tweeën.
+- [x] **Terugval:** gaat de automatisering niet af, dan herkent de app rijden via grote verplaatsing en snelheid en stelt hij de rit alsnog voor.
+  Bewegingssensoren zijn niet gebruikt, dat scheelt een extra toestemming.
+- [x] **Instelhulp** van drie stappen. Apple laat de gebruiker de automatisering zelf aanmaken; de app kan dat niet overnemen.
+- [x] **Vaste plekken** (*Thuis*, *Werk*) met leesbare namen en een voorstel voor privé of zakelijk.
+- [x] **Even nakijken:** automatische ritten krijgen een markering tot je de soort bevestigt.
 
 **Klaar als:** twee weken dagelijks gebruik zonder gemiste rit en zonder rit die door een tankstop is gesplitst.
 

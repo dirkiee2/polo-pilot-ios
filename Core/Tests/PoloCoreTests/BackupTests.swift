@@ -35,10 +35,13 @@ private func fullCar() -> Car {
     return car
 }
 
+private let fullPlace = KnownPlace(id: id(5), name: "Thuis", latitude: 52, longitude: 5, radius: 200, kind: .home)
+
 @Suite struct Reservekopie {
     private func sample() -> Backup {
         Backup(createdAt: Date(timeIntervalSince1970: 1_780_000_000.123456), trips: [fullTrip()], refuels: [fullRefuel], car: fullCar(),
-               routes: [id(1).uuidString: "\n1780000000.0,52.00000,5.00000,30.0,1"], photo: Data([0, 1, 2, 255]))
+               routes: [id(1).uuidString: "\n1780000000.0,52.00000,5.00000,30.0,1"], photo: Data([0, 1, 2, 255]),
+               places: [fullPlace])
     }
 
     @Test func heenEnTerugIsExactGelijk() throws {
@@ -46,6 +49,13 @@ private func fullCar() -> Car {
         #expect(try Backup.decode(backup.encoded()) == backup)
         let empty = Backup(createdAt: t, trips: [], refuels: [], car: nil, routes: [:], photo: nil)
         #expect(try Backup.decode(empty.encoded()) == empty)
+    }
+
+    @Test func backupZonderPlekkenBlijftLeesbaar() throws {
+        let old = #"{"version":1,"createdAt":801692800,"trips":[],"refuels":[],"routes":{}}"#
+        let backup = try Backup.decode(Data(old.utf8))
+        #expect(backup.places == nil)
+        #expect(backup.restore(into: [], refuels: [], car: Car(), places: [fullPlace], existingRoutes: []).places == [fullPlace])
     }
 
     @Test func nieuwereVersieIsNietKapot() {
@@ -88,6 +98,10 @@ private func fullCar() -> Car {
                               GeoSample(time: t + 10, latitude: 52.003, longitude: 5, accuracy: 5, speed: 30)], now: t + 10)
         expected.pause(at: t + 600)
         #expect(try read(ActiveTrip.self, active) == expected)
+        // Build 4 schreef `isManual` mee, maar nog niet `needsReview` en de vlag van *Auto verlaten*.
+        let fromBuild4 = try read(ActiveTrip.self, active.replacingOccurrences(of: #""note":""}"#, with: #""note":"","isManual":false}"#))
+        #expect(fromBuild4 == expected)
+        #expect(!fromBuild4.finishesWhenParked && !fromBuild4.trip.needsReview)
     }
 
     @Test func ontbrekendeVeldenKrijgenDeStandaardwaarde() throws {

@@ -12,6 +12,7 @@ final class AutoBackup {
         var trips: [Trip]
         var refuels: [Refuel]
         var car: Car
+        var places: [KnownPlace]
     }
 
     private(set) var folderName: String?
@@ -173,7 +174,8 @@ enum BackupFiles {
         defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
         let renewed = isStale ? try? folder.bookmarkData(options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil) : nil
 
-        let data = try store.backup(trips: content.trips, refuels: content.refuels, car: content.car, at: date).encoded()
+        let data = try store.backup(trips: content.trips, refuels: content.refuels, car: content.car,
+                                    places: content.places, at: date).encoded()
         let file = folder.appending(path: name)
         if FileManager.default.fileExists(atPath: file.path) {
             let existing = try coordinatedRead(file)
@@ -183,7 +185,8 @@ enum BackupFiles {
                     throw Refusal.wouldEmpty
                 }
                 // Zonder wijziging blijft de vorige versie de echte vorige.
-                if old.trips != content.trips || old.refuels != content.refuels || old.car != content.car {
+                if old.trips != content.trips || old.refuels != content.refuels || old.car != content.car
+                    || (old.places ?? []) != content.places {
                     try coordinatedWrite(existing, to: folder.appending(path: previousName))
                 }
             } catch BackupError.unreadable {
