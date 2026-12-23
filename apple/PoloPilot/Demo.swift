@@ -9,6 +9,11 @@ enum Demo {
 
     static func apply(to controller: TripController) {
         guard let screen else { return }
+        if screen == "rijden" {
+            // Een echte rit met gesimuleerde GPS, om opname op de achtergrond te controleren.
+            controller.start(TripStart(rangeKm: 310, stopKm: 235, stopName: "Rustplaats"))
+            return
+        }
         let now = Date()
         var active: ActiveTrip?
         if ["rit", "waarschuwing", "pauze"].contains(screen) { active = trip(now: now, low: screen == "waarschuwing") }

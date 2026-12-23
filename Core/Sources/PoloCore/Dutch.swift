@@ -33,7 +33,8 @@ public enum Dutch {
 
     public static func duration(_ seconds: TimeInterval) -> String {
         let minutes = Int(max(0, seconds) / 60)
-        return minutes < 60 ? "\(minutes) min" : "\(minutes / 60) u " + String(format: "%02d", minutes % 60)
+        if minutes < 60 { return "\(minutes) min" }
+        return minutes % 60 == 0 ? "\(minutes / 60) uur" : "\(minutes / 60) u " + String(format: "%02d", minutes % 60)
     }
 
     public static func clock(_ date: Date, timeZone: TimeZone = .current) -> String { format(date, "HH:mm", timeZone) }

@@ -77,8 +77,8 @@ private struct StationRow: View {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(station.name).font(.headline).foregroundStyle(.white)
-                    Text(station.address).font(.subheadline).foregroundStyle(.secondary)
-                    Text("\(Dutch.number(station.distanceKm, decimals: 1)) km · \(station.product)").font(.caption).foregroundStyle(.secondary)
+                    Text(station.address).font(.subheadline).foregroundStyle(.white.opacity(0.75))
+                    Text("\(Dutch.number(station.distanceKm, decimals: 1)) km · \(station.product)").font(.caption).foregroundStyle(.white.opacity(0.75))
                 }
                 .multilineTextAlignment(.leading)
                 Spacer()

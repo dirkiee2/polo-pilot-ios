@@ -40,6 +40,7 @@ private let t0 = Date(timeIntervalSince1970: 1_798_264_800) // 26 december 2026,
         #expect(Dutch.number(-0.001, decimals: 2) == "0,00")
         #expect(Dutch.duration(45 * 60) == "45 min")
         #expect(Dutch.duration(125 * 60) == "2 u 05")
+        #expect(Dutch.duration(120 * 60) == "2 uur")
     }
 }
 

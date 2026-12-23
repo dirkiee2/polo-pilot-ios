@@ -75,6 +75,9 @@ final class TripController: NSObject {
         beginTracking()
         changed(force: true)
         if let status { display.renew(status, tripID: new.trip.id, always: true) }
+        #if DEBUG
+        if Demo.screen != nil { return }
+        #endif
         Task { await Announcer.askPermission() }
     }
 

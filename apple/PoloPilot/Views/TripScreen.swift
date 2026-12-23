@@ -51,6 +51,8 @@ private struct StartTripView: View {
                 Button(action: start) {
                     Label("Start rit", systemImage: "play.fill").font(.headline).frame(maxWidth: .infinity)
                 }
+                .foregroundStyle(Color.night)
+                .listRowBackground(Color.pilot.opacity(isValid ? 1 : 0.4))
                 .disabled(!isValid)
             } footer: {
                 Text("Pauze na \(Dutch.duration(Double(settings.breakMinutes) * 60)), reserve \(settings.reserveKm) km. Vul alleen iets in als je stilstaat.")
@@ -195,6 +197,7 @@ private struct ActiveTripView: View {
                 } label: {
                     Label(active.pausedAt == nil ? "Pauze" : "Verder rijden",
                           systemImage: active.pausedAt == nil ? "pause.fill" : "play.fill")
+                        .foregroundStyle(Color.night)
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glassProminent)
