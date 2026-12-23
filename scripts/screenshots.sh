@@ -47,6 +47,12 @@ if [ "$TASK" = schermen ]; then
     echo "$screen na $SECONDS s"
     LIMIT=60
   done
+  # Het app-icoon: zit het in de app, en hoe ziet het eruit op het beginscherm van de iPhone?
+  ICONS=$(xcrun assetutil --info "$APP/Assets.car")
+  grep -q '"AppIcon' <<<"$ICONS" || { echo "::error::Het app-icoon zit niet in de app"; exit 1; }
+  xcrun simctl terminate "$DEVICE" "$ID" || true
+  sleep 4
+  xcrun simctl io "$DEVICE" screenshot "$OUT/icoon.png" 2>/dev/null
   exit 0
 fi
 
