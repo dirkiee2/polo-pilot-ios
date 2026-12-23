@@ -200,11 +200,15 @@ struct SplitTripSheet: View {
         let parts = route.flatMap { TripEditing.split(trip, at: time, route: $0) }
         NavigationStack {
             Form {
-                suggestions
-                Section("Zelf kiezen") {
-                    DatePicker("Knippen op", selection: $time, in: trip.startedAt...max(trip.startedAt, trip.endedAt ?? trip.startedAt))
+                if hasOnlyOdometer {
+                    Section { Text("Deze rit heeft alleen kilometerstanden. Splitsen kan dan niet.") }
+                } else {
+                    suggestions
+                    Section("Zelf kiezen") {
+                        DatePicker("Knippen op", selection: $time, in: trip.startedAt...max(trip.startedAt, trip.endedAt ?? trip.startedAt))
+                    }
+                    preview(parts)
                 }
-                preview(parts)
             }
             .navigationTitle("Rit splitsen")
             .navigationBarTitleDisplayMode(.inline)
@@ -215,6 +219,8 @@ struct SplitTripSheet: View {
         }
         .task { route = await controller.route(of: trip.id) }
     }
+
+    private var hasOnlyOdometer: Bool { trip.gpsMeters == 0 && (trip.odometerKm ?? 0) > 0 }
 
     @ViewBuilder
     private var suggestions: some View {
@@ -240,11 +246,7 @@ struct SplitTripSheet: View {
                 Text("De kilometerstand op het knippunt is onbekend. Je kunt die daarna zelf invullen.")
             }
         } else if route != nil {
-            Section {
-                Text(trip.gpsMeters == 0 && (trip.odometerKm ?? 0) > 0
-                     ? "Deze rit heeft alleen kilometerstanden. Splitsen kan dan niet."
-                     : "Kies een tijd met aan beide kanten minstens een minuut rijden.")
-            }
+            Section { Text("Kies een tijd met aan beide kanten minstens een minuut rijden.") }
         }
     }
 

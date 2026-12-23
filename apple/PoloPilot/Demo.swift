@@ -45,6 +45,7 @@ enum Demo {
         var long = Trip(startedAt: now.addingTimeInterval(-3 * 86_400), startOdometer: 47_100)
         long.endedAt = long.startedAt.addingTimeInterval(4.5 * 3600)
         long.endOdometer = 47_512
+        long.gpsMeters = 409_300
         long.breaks = [Break(start: long.startedAt.addingTimeInterval(7000), end: long.startedAt.addingTimeInterval(8500))]
         long.consumption = 5.9
         long.pricePerLiter = 1.899

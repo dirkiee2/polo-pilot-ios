@@ -9,6 +9,8 @@ final class AddressBook {
     private var backoff = AddressBackoff()
     private var failed: Set<AddressRules.Target> = []
     private var isRunning = false
+    /// Voor tests te vervangen, zodat een antwoord van Apple daar niets verandert.
+    var lookup: (Place) async -> String? = { await AddressBook.address(of: $0) }
 
     func run(_ controller: TripController) async {
         guard !isRunning, backoff.allows(Date()) else { return }
@@ -27,7 +29,7 @@ final class AddressBook {
             }
             if hasAsked { try? await Task.sleep(for: .seconds(1)) }
             hasAsked = true
-            guard let found = await Self.address(of: next.place) else {
+            guard let found = await lookup(next.place) else {
                 failed.insert(next.target)
                 backoff.failed(at: Date())
                 return

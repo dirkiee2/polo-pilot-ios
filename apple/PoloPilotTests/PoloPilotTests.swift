@@ -325,6 +325,7 @@ extension RitTests {
     /// Een controller met een afgeronde rit met route en een tankbeurt.
     private func filled(in store: TripStore = temporaryStore()) -> TripController {
         let controller = TripController(store: store, settings: settings())
+        controller.addresses.lookup = { _ in nil }
         controller.start(TripStart(odometer: 48_000))
         let now = Date()
         controller.receive([
@@ -351,6 +352,7 @@ extension RitTests {
 
         let store = temporaryStore()
         let empty = TripController(store: store, settings: settings())
+        empty.addresses.lookup = { _ in nil }
         let (backup, plan) = try await empty.inspect(backup: file)
         #expect(plan.newTrips == 1)
         #expect(plan.newRefuels == 1)

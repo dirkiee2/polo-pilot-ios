@@ -34,7 +34,7 @@ final class TripController: NSObject {
     private(set) var isPrecise = true
     private(set) var isTracking = false
     var problem: String?
-    private let addresses = AddressBook()
+    @ObservationIgnored let addresses = AddressBook()
 
     let settings: Settings
     let logbook: Logbook
