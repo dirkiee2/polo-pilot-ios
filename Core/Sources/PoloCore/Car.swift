@@ -109,6 +109,13 @@ public enum CarEstimate {
         let liters = min(tankLiters, max(0, tankLiters + added - Double(odometer - full) * average / 100))
         return Fuel(liters: liters, level: liters / tankLiters, rangeKm: liters / average * 100)
     }
+
+    /// Onderweg: van het bereik op het dashboard terug naar liters. `nil` zolang je verbruik onbekend is.
+    public static func fuel(rangeKm: Double, refuels: [Refuel], tankLiters: Double) -> Fuel? {
+        guard tankLiters > 0, let average = FuelLog.average(FuelLog.consumption(refuels)) else { return nil }
+        let liters = min(tankLiters, max(0, rangeKm) * average / 100)
+        return Fuel(liters: liters, level: liters / tankLiters, rangeKm: max(0, rangeKm))
+    }
 }
 
 public extension Statistics {

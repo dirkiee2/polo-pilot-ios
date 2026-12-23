@@ -21,8 +21,7 @@ struct CarScreen: View {
                 VStack(alignment: .leading, spacing: 20) {
                     header
                     CarView(photo: controller.carPhoto, isDriving: isDriving)
-                    FuelGauge(fuel: CarEstimate.fuel(refuels: controller.refuels, odometer: odometer, tankLiters: controller.car.tankLiters),
-                              tripRange: controller.active?.rangeKm)
+                    FuelGauge(fuel: fuel(odometer), tripRange: controller.active?.rangeKm)
                     actions
                     if controller.car.plate.isEmpty { setup }
                     MonthsCard(trips: controller.trips) { open(.stats) }
@@ -55,6 +54,12 @@ struct CarScreen: View {
         #if DEBUG
         .onAppear { if Demo.screen == "instellingen" { sheet = .settings } }
         #endif
+    }
+
+    private func fuel(_ odometer: Int?) -> CarEstimate.Fuel? {
+        let refuels = controller.refuels, tank = controller.car.tankLiters
+        if let range = controller.active?.rangeKm { return CarEstimate.fuel(rangeKm: range, refuels: refuels, tankLiters: tank) }
+        return CarEstimate.fuel(refuels: refuels, odometer: odometer, tankLiters: tank)
     }
 
     private var isDriving: Bool { controller.active.map { $0.pausedAt == nil } ?? false }
@@ -114,7 +119,7 @@ struct CarScreen: View {
             }
             if let service = controller.car.serviceKm {
                 let left = odometer.map { service - $0 }
-                Tile(title: "Onderhoud", value: left.map { $0 < 0 ? "Nu nodig" : "\(Dutch.number(Double($0))) km" } ?? "–", caption: "Bij \(Dutch.number(Double(service))) km")
+                Tile(title: "Volgende beurt", value: left.map { $0 < 0 ? "Nu nodig" : "\(Dutch.number(Double($0))) km" } ?? "–", caption: "Bij \(Dutch.number(Double(service))) km")
             }
             if controller.car.hasRecall { Tile(title: "Terugroepactie", value: "Open", caption: "Volgens de RDW") }
         }

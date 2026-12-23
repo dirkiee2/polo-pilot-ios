@@ -60,6 +60,15 @@ private let hour: TimeInterval = 3600
         #expect(CarEstimate.fuel(refuels: [refuels[0]], odometer: 1700, tankLiters: 40) == nil)
     }
 
+    @Test func onderwegVolgtDeMeterHetBereik() throws {
+        let refuels = [Refuel(date: t0, liters: 35, odometer: 1000), Refuel(date: t0 + hour, liters: 30, odometer: 1500)]
+        let fuel = try #require(CarEstimate.fuel(rangeKm: 200, refuels: refuels, tankLiters: 40))
+        #expect(abs(fuel.liters - 12) < 0.001)
+        #expect(abs(fuel.level - 0.3) < 0.001)
+        #expect(CarEstimate.fuel(rangeKm: -5, refuels: refuels, tankLiters: 40)?.level == 0)
+        #expect(CarEstimate.fuel(rangeKm: 200, refuels: [], tankLiters: 40) == nil)
+    }
+
     @Test func laatsteMaandenMetNullen() {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Europe/Amsterdam")!
