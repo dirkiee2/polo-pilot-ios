@@ -3,6 +3,8 @@
 set -euo pipefail
 APP="$1"; DEVICE="$2"; OUT="$3"; ID=nl.polopilot.app
 mkdir -p "$OUT"
+# Herstarten haalt systeemvragen weg die de tests hebben opengelaten.
+xcrun simctl shutdown "$DEVICE" || true
 xcrun simctl bootstatus "$DEVICE" -b
 xcrun simctl status_bar "$DEVICE" override --time "9:41" --batteryState charged --batteryLevel 100 || true
 # Schoon beginnen: de tests laten anders een open meldingsvraag en ritten achter.
