@@ -59,7 +59,7 @@ jobs:
           xcrun simctl bootstatus "$ID" -b > /dev/null
       - name: Script uitvoeren
         if: matrix.taak != 'tests'
-        timeout-minutes: 28
+        timeout-minutes: 38
         run: bash scripts/screenshots.sh build/Build/Products/Debug-iphonesimulator/PoloPilot.app "$SIM" shots ${{ matrix.taak }}
       - name: Tests
         if: matrix.taak == 'tests'
