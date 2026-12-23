@@ -44,6 +44,21 @@ struct TripStore {
         }
     }
 
+    // MARK: - Back-up
+
+    /// Leest de routes en de foto erbij. Lukt dat lezen niet, dan is er geen halve back-up maar een fout.
+    func backup(trips: [Trip], refuels: [Refuel], car: Car?, at date: Date) throws -> Backup {
+        var routes: [String: String] = [:]
+        for trip in trips {
+            let file = routeFile(trip.id)
+            guard FileManager.default.fileExists(atPath: file.path) else { continue }
+            // Een kapot teken mag de rest niet tegenhouden. Bij het teruglezen vervalt alleen die regel.
+            routes[trip.id.uuidString] = String(decoding: try Data(contentsOf: file), as: UTF8.self)
+        }
+        let photo = FileManager.default.fileExists(atPath: photoFile.path) ? try Data(contentsOf: photoFile) : nil
+        return Backup(createdAt: date, trips: trips, refuels: refuels, car: car, routes: routes, photo: photo)
+    }
+
     // MARK: - Route
 
     /// Vult het routebestand aan. Alleen het nieuwe stuk wordt geschreven.

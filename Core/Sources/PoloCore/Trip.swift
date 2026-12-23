@@ -63,6 +63,26 @@ public struct Trip: Codable, Identifiable, Equatable, Sendable {
         note = ""
     }
 
+    /// Alleen velden met een vanzelfsprekende standaardwaarde mogen ontbreken.
+    /// Zet elk nieuw veld ook hier, anders wordt het niet gelezen.
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(UUID.self, forKey: .id)
+        purpose = try values.decodeIfPresent(TripPurpose.self, forKey: .purpose) ?? .personal
+        startedAt = try values.decode(Date.self, forKey: .startedAt)
+        endedAt = try values.decodeIfPresent(Date.self, forKey: .endedAt)
+        startOdometer = try values.decodeIfPresent(Int.self, forKey: .startOdometer)
+        endOdometer = try values.decodeIfPresent(Int.self, forKey: .endOdometer)
+        start = try values.decodeIfPresent(Place.self, forKey: .start)
+        end = try values.decodeIfPresent(Place.self, forKey: .end)
+        gpsMeters = try values.decode(Double.self, forKey: .gpsMeters)
+        hasGap = try values.decodeIfPresent(Bool.self, forKey: .hasGap) ?? false
+        breaks = try values.decodeIfPresent([Break].self, forKey: .breaks) ?? []
+        consumption = try values.decodeIfPresent(Double.self, forKey: .consumption)
+        pricePerLiter = try values.decodeIfPresent(Double.self, forKey: .pricePerLiter)
+        note = try values.decodeIfPresent(String.self, forKey: .note) ?? ""
+    }
+
     public var odometerKm: Int? {
         guard let startOdometer, let endOdometer, endOdometer >= startOdometer else { return nil }
         return endOdometer - startOdometer

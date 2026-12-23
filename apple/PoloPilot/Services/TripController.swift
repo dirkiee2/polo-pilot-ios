@@ -12,6 +12,15 @@ struct TripStart {
     var stopName: String?
 }
 
+extension TripStart {
+    /// Invoer uit de tekstvelden bij vertrek. `nil` als een ingevuld veld geen geldig getal is.
+    init?(purpose: TripPurpose, odometer: String, range: String, stop: String = "", stopName: String = "") {
+        let odometerValue = Dutch.whole(odometer), rangeValue = Dutch.decimal(range), stopValue = Dutch.decimal(stop)
+        guard odometer.isEmpty || odometerValue != nil, range.isEmpty || rangeValue != nil, stop.isEmpty || stopValue != nil else { return nil }
+        self.init(purpose: purpose, odometer: odometerValue, rangeKm: rangeValue, stopKm: stopValue, stopName: stopName.isEmpty ? nil : stopName)
+    }
+}
+
 /// Verbindt GPS, opslag, meldingen en CarPlay met de rekenregels in `ActiveTrip`.
 @MainActor
 @Observable
@@ -34,7 +43,9 @@ final class TripController: NSObject {
     private var backgroundSession: CLBackgroundActivitySession?
     private var clock: Task<Void, Never>?
     private var lastSave = Date.distantPast
-    private var locationRequest: CheckedContinuation<CLLocation?, Never>?
+    /// Iedereen die op de eerstvolgende positie wacht.
+    private var locationRequests: [CheckedContinuation<CLLocation?, Never>] = []
+    private var locationTimeout: Task<Void, Never>?
 
     init(store: TripStore = .standard, settings: Settings = Settings()) {
         self.store = store
@@ -64,7 +75,18 @@ final class TripController: NSObject {
 
     var status: TripStatus? { active.map { TripStatus($0, at: Date()) } }
     var hasLocationAccess: Bool { authorization == .authorizedWhenInUse || authorization == .authorizedAlways }
-    var suggestedOdometer: Int? { trips.first { $0.endOdometer != nil }?.endOdometer }
+    /// Schatting van de stand bij vertrek: de laatst ingevulde stand plus wat daarna is gereden.
+    var suggestedOdometer: Int? { odometer() }
+
+    /// Wat er naar schatting in de tank zit. Tijdens een rit gaat de ingevulde actieradius voor.
+    var fuelEstimate: CarEstimate.Fuel? {
+        if let range = active?.rangeKm { return CarEstimate.fuel(rangeKm: range, refuels: refuels, tankLiters: car.tankLiters) }
+        return CarEstimate.fuel(refuels: refuels, odometer: odometer(active: active?.trip), tankLiters: car.tankLiters)
+    }
+
+    private func odometer(active trip: Trip? = nil) -> Int? {
+        CarEstimate.odometer(trips: trips, refuels: refuels, active: trip, now: Date())
+    }
     private var lastTrip: LastTrip? {
         trips.first.map { LastTrip(km: $0.distanceKm, endedAt: $0.endedAt ?? $0.startedAt) }
     }
@@ -112,9 +134,11 @@ final class TripController: NSObject {
         changed(force: true)
     }
 
-    func finish(odometer: Int?, consumption: Double?, price: Double?) {
+    /// `startOdometer` verbetert de stand bij vertrek, bijvoorbeeld als die een te hoge schatting was.
+    func finish(odometer: Int?, startOdometer: Int? = nil, consumption: Double?, price: Double?) {
         guard var trip = active?.finished(at: Date()) else { return }
         saveRoute(closing: true)
+        if let startOdometer { trip.startOdometer = startOdometer }
         trip.endOdometer = odometer
         trip.consumption = consumption
         trip.pricePerLiter = price
@@ -160,6 +184,18 @@ final class TripController: NSObject {
         return await Task.detached { store.loadRoute(id) }.value
     }
 
+    /// Schrijft alles behalve de lopende rit naar één bestand om te delen.
+    func backupFile() async throws -> URL {
+        let store = store, trips = trips, refuels = refuels, car = car
+        return try await Task.detached {
+            let now = Date()
+            let data = try store.backup(trips: trips, refuels: refuels, car: car, at: now).encoded()
+            let file = URL.temporaryDirectory.appending(path: Backup.fileName(at: now, timeZone: .current))
+            try data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            return file
+        }.value
+    }
+
     // MARK: - Auto
 
     func save(_ new: Car) {
@@ -197,10 +233,9 @@ final class TripController: NSObject {
         refuels.filter { $0.date >= trip.startedAt && $0.date <= (trip.endedAt ?? .distantFuture) }
     }
 
-    /// Kilometerstand volgens de beginstand plus GPS. Alleen een hulpje; de teller in de auto is leidend.
+    /// Stand tijdens een rit, ook zonder ingevulde beginstand. Alleen een schatting; de teller in de auto is leidend.
     var estimatedOdometer: Int? {
-        guard let trip = active?.trip, let start = trip.startOdometer else { return nil }
-        return start + Int((trip.gpsMeters / 1000).rounded())
+        active.flatMap { odometer(active: $0.trip) }
     }
 
     /// Zoekt het tankstation waar je nu staat. De plek gaat daarvoor naar Apple Kaarten.
@@ -392,16 +427,42 @@ final class TripController: NSObject {
         }
         // Tijdens een rit loopt de GPS al. Staat de auto stil, dan klopt de laatste plek nog.
         if isTracking { return manager.location }
-        guard authorization != .denied, authorization != .restricted, locationRequest == nil else { return nil }
+        guard authorization != .denied, authorization != .restricted else { return nil }
         return await withCheckedContinuation { continuation in
-            locationRequest = continuation
-            if authorization == .notDetermined { manager.requestWhenInUseAuthorization() } else { manager.requestLocation() }
+            locationRequests.append(continuation)
+            // Loopt er al een aanvraag, dan wacht deze gewoon mee.
+            guard locationRequests.count == 1 else { return }
+            if authorization == .notDetermined {
+                manager.requestWhenInUseAuthorization()
+                // Lezen en beantwoorden van de toestemmingsvraag kost tijd.
+                expireLocationRequests(after: .seconds(60))
+            } else {
+                requestLocation()
+            }
         }
     }
 
+    private func requestLocation() {
+        manager.requestLocation()
+        expireLocationRequests(after: .seconds(15))
+    }
+
+    private func expireLocationRequests(after limit: Duration) {
+        locationTimeout?.cancel()
+        locationTimeout = Task { [weak self] in
+            try? await Task.sleep(for: limit)
+            guard !Task.isCancelled else { return }
+            self?.answer(nil)
+        }
+    }
+
+    /// Hervat elke wachtende precies één keer. Een late melding van de GPS vindt een lege lijst.
     private func answer(_ location: CLLocation?) {
-        locationRequest?.resume(returning: location)
-        locationRequest = nil
+        locationTimeout?.cancel()
+        locationTimeout = nil
+        let waiting = locationRequests
+        locationRequests = []
+        for request in waiting { request.resume(returning: location) }
     }
 
     #if DEBUG
@@ -438,7 +499,7 @@ extension TripController: CLLocationManagerDelegate {
             self.isPrecise = precise
             if self.hasLocationAccess {
                 if self.active != nil, !self.isTracking, self.active?.pausedAt == nil { self.beginTracking() }
-                if self.locationRequest != nil { self.manager.requestLocation() }
+                if !self.locationRequests.isEmpty { self.requestLocation() }
             } else if status != .notDetermined {
                 self.answer(nil)
                 if self.isTracking {

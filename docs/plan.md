@@ -22,17 +22,17 @@ Opgesteld op 23 december 2026, na controle van het verbeterplan tegen de code va
 ## Fase 0: vóór de vakantierit
 Alleen kleine, goed te testen wijzigingen. Na de proefrit komen er alleen nog herstellingen bij.
 
-- [ ] **Rit starten vanaf het beginscherm.** Een kort venster met geschatte kilometerstand en één veld: de actieradius. Eén tik start.
-- [ ] **Kilometerstand overal gelijk.** Het startscherm gebruikt nu alleen de laatste rit met eindstand. Het afrondvenster krijgt dezelfde schatting, inclusief tankbeurten.
-- [ ] **Omrijden met eigen cijfers.** Vul je eigen verbruik en de lege ruimte in de tank in, in plaats van vast 6,0 en 30.
-- [ ] **Locatie met tijdslimiet.** Blijft de vraag om toestemming openstaan, dan wacht de app nu eindeloos. Een tweede aanvraag krijgt ten onrechte meteen niets.
-- [ ] **Alles in één bestand bewaren.** Een knop die ritten, routes, tankbeurten en auto als ZIP deelt, bijvoorbeeld naar Bestanden.
+- [x] **Rit starten vanaf het beginscherm.** Een kort venster met geschatte kilometerstand en één veld: de actieradius. Eén tik start.
+- [x] **Kilometerstand overal gelijk.** Het startscherm gebruikt nu alleen de laatste rit met eindstand. Het afrondvenster krijgt dezelfde schatting, inclusief tankbeurten.
+- [x] **Omrijden met eigen cijfers.** Vul je eigen verbruik en de lege ruimte in de tank in, in plaats van vast 6,0 en 30.
+- [x] **Locatie met tijdslimiet.** Blijft de vraag om toestemming openstaan, dan wacht de app nu eindeloos. Een tweede aanvraag krijgt ten onrechte meteen niets.
+- [x] **Alles in één bestand bewaren.** Een knop die ritten, routes, tankbeurten en auto als één bestand deelt, bijvoorbeeld naar Bestanden.
 
 **Klaar als:** een proefrit met vergrendelde iPhone compleet op de kaart staat en de Live Activity op het CarPlay-dashboard verschijnt.
 
 ## Fase 1: nooit iets kwijt
 - [ ] **Veilig bijwerken.** Komt er een verplicht veld bij, dan kan de app oude bestanden nu niet meer lezen. Elk bestand krijgt een versienummer, en een test opent voortaan de bestanden van build 3.
-- [ ] **Terugzetten** van de ZIP uit fase 0, met controle vooraf en zonder dubbele ritten.
+- [ ] **Terugzetten** van dat bestand uit fase 0, met controle vooraf en zonder dubbele ritten.
 - [ ] **Automatische back-up** naar iCloud Drive na elke rit.
 - [ ] **Rit overleeft een herstart.** Sluit iOS de app tijdens het rijden, dan stopt de opname nu tot je hem opent. Met locatietoestemming *Altijd* kan iOS hem weer wekken.
 - [ ] **Ritten corrigeren:** achteraf toevoegen, splitsen en samenvoegen, met de route erbij.

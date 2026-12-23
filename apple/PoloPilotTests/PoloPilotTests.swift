@@ -34,6 +34,60 @@ private func settings() -> Settings { Settings(defaults: UserDefaults(suiteName:
         #expect(third.suggestedOdometer == 48_300)
     }
 
+    @Test func standBijVertrekTeltTankbeurtMee() {
+        let controller = TripController(store: temporaryStore(), settings: settings())
+        #expect(controller.suggestedOdometer == nil)
+        controller.start(TripStart(odometer: 48_000))
+        controller.finish(odometer: 48_100, consumption: nil, price: nil)
+        #expect(controller.suggestedOdometer == 48_100)
+        controller.save(Refuel(date: Date(), liters: 30, odometer: 48_300))
+        #expect(controller.suggestedOdometer == 48_300)
+    }
+
+    @Test func standOnderwegWerktMetEnZonderBeginstand() {
+        let controller = TripController(store: temporaryStore(), settings: settings())
+        func drive() {
+            // Ruim 500 meter, dus afgerond 1 km.
+            let now = Date()
+            controller.receive((0...2).map { step in
+                GeoSample(time: now.addingTimeInterval(Double(step - 1) * 4), latitude: 50 + Double(step) * 0.0023,
+                          longitude: 8, accuracy: 5, speed: 30)
+            })
+        }
+        #expect(controller.estimatedOdometer == nil)
+        controller.start(TripStart())
+        #expect(controller.estimatedOdometer == nil)
+        controller.discard()
+
+        controller.save(Refuel(date: Date().addingTimeInterval(-3600), liters: 30, odometer: 48_000))
+        controller.start(TripStart())
+        drive()
+        #expect(controller.estimatedOdometer == 48_001)
+        controller.discard()
+
+        controller.start(TripStart(odometer: 48_215))
+        drive()
+        #expect(controller.estimatedOdometer == 48_216)
+        controller.discard()
+    }
+
+    @Test func teHogeSchattingBijVertrekIsTeVerbeteren() {
+        let controller = TripController(store: temporaryStore(), settings: settings())
+        controller.start(TripStart(odometer: 48_500))
+        controller.finish(odometer: 48_450, startOdometer: 48_400, consumption: nil, price: nil)
+        #expect(controller.trips.first?.odometerKm == 50)
+        #expect(controller.suggestedOdometer == 48_450)
+    }
+
+    @Test func ongeldigeInvoerStartGeenRit() {
+        #expect(TripStart(purpose: .personal, odometer: "12a", range: "") == nil)
+        #expect(TripStart(purpose: .personal, odometer: "", range: "veel") == nil)
+        let input = TripStart(purpose: .business, odometer: "48215", range: "310")
+        #expect(input?.odometer == 48_215)
+        #expect(input?.rangeKm == 310)
+        #expect(input?.stopName == nil)
+    }
+
     @Test func pauzeknopWerktViaDeWidget() async throws {
         let controller = TripController(store: temporaryStore(), settings: settings())
         await #expect(throws: BreakIntentError.self) { _ = try await SetBreakIntent(paused: true).perform() }
@@ -110,6 +164,28 @@ private func settings() -> Settings { Settings(defaults: UserDefaults(suiteName:
         #expect(second.refuels.map(\.liters) == [39])
         second.delete(refuel)
         #expect(TripController(store: store, settings: settings()).refuels.isEmpty)
+    }
+
+    @Test func backupBevatRittenTankbeurtenEnRoute() async throws {
+        let store = temporaryStore()
+        let controller = TripController(store: store, settings: settings())
+        controller.start(TripStart())
+        let id = try #require(controller.active?.trip.id), now = Date()
+        controller.receive([
+            GeoSample(time: now, latitude: 50, longitude: 8, accuracy: 5, speed: 30),
+            GeoSample(time: now.addingTimeInterval(4), latitude: 50.0018, longitude: 8, accuracy: 5, speed: 30),
+        ])
+        controller.finish(odometer: nil, consumption: nil, price: nil)
+        controller.save(Refuel(date: now, liters: 38))
+
+        let file = try await controller.backupFile()
+        let backup = try Backup.decode(Data(contentsOf: file))
+        #expect(backup.trips.count == 1)
+        #expect(backup.refuels.count == 1)
+        #expect(backup.car == controller.car)
+        let route = try String(contentsOf: store.folder.appending(path: "routes/\(id.uuidString).csv"), encoding: .utf8)
+        #expect(backup.routes == [id.uuidString: route])
+        #expect(Route(text: route).points.count == 2)
     }
 
     @Test func autoBlijftBewaard() {

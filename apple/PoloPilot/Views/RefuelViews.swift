@@ -94,7 +94,7 @@ struct RefuelSheet: View {
             return "Klopt deze stand? Bij de vorige tankbeurt stond er \(Dutch.number(Double(earlier))) km."
         }
         if odometer.isEmpty, let estimate = controller.estimatedOdometer, original == nil {
-            return "Volgens GPS ongeveer \(Dutch.number(Double(estimate))) km. Met de kilometerstand rekent de app je echte verbruik uit."
+            return "Naar schatting \(Dutch.number(Double(estimate))) km. Met de kilometerstand rekent de app je echte verbruik uit."
         }
         return "Met de kilometerstand rekent de app je echte verbruik uit, van volle tank tot volle tank."
     }

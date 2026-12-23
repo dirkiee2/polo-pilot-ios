@@ -33,6 +33,19 @@ public struct Car: Codable, Equatable, Sendable {
     public var serviceKm: Int?
 
     public init() {}
+
+    /// Ontbrekende velden krijgen de standaardwaarde, zodat een ouder bestand leesbaar blijft.
+    /// Zet elk nieuw veld ook hier, anders wordt het niet gelezen.
+    public init(from decoder: Decoder) throws {
+        self.init()
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        name = try values.decodeIfPresent(String.self, forKey: .name) ?? name
+        plate = try values.decodeIfPresent(String.self, forKey: .plate) ?? plate
+        tankLiters = try values.decodeIfPresent(Double.self, forKey: .tankLiters) ?? tankLiters
+        inspectionDue = try values.decodeIfPresent(Date.self, forKey: .inspectionDue)
+        hasRecall = try values.decodeIfPresent(Bool.self, forKey: .hasRecall) ?? hasRecall
+        serviceKm = try values.decodeIfPresent(Int.self, forKey: .serviceKm)
+    }
 }
 
 /// Openbare voertuiggegevens van de RDW.
@@ -115,6 +128,12 @@ public enum CarEstimate {
         guard tankLiters > 0, let average = FuelLog.average(FuelLog.consumption(refuels)) else { return nil }
         let liters = min(tankLiters, max(0, rangeKm) * average / 100)
         return Fuel(liters: liters, level: liters / tankLiters, rangeKm: max(0, rangeKm))
+    }
+
+    /// Wat er nog in de tank past. Is dat onbekend of minder dan 5 liter, dan geldt een gewone tankbeurt van 30 liter.
+    public static func litersToFill(fuel: Fuel?, tankLiters: Double) -> Double {
+        guard let fuel, tankLiters - fuel.liters >= 5 else { return 30 }
+        return tankLiters - fuel.liters
     }
 }
 

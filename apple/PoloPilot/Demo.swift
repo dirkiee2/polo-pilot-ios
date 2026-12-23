@@ -2,7 +2,7 @@
 import Foundation
 import PoloCore
 
-/// Fictieve gegevens voor schermafdrukken. Start met `-demo rit`, `-demo waarschuwing`, enzovoort.
+/// Fictieve gegevens voor schermafdrukken. Start met `-demo rit`, `-demo startvenster`, enzovoort.
 @MainActor
 enum Demo {
     nonisolated static var screen: String? { UserDefaults.standard.string(forKey: "demo") }

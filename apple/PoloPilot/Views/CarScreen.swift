@@ -9,7 +9,7 @@ struct CarScreen: View {
     @State private var sheet: CarSheet?
 
     private enum CarSheet: Identifiable {
-        case settings, refuel
+        case settings, refuel, start
         var id: Self { self }
     }
 
@@ -21,7 +21,7 @@ struct CarScreen: View {
                 VStack(alignment: .leading, spacing: 20) {
                     header
                     CarView(photo: controller.carPhoto, isDriving: isDriving)
-                    FuelGauge(fuel: fuel(odometer), tripRange: controller.active?.rangeKm)
+                    FuelGauge(fuel: controller.fuelEstimate, tripRange: controller.active?.rangeKm)
                     actions
                     if controller.car.plate.isEmpty { setup }
                     MonthsCard(trips: controller.trips) { open(.stats) }
@@ -48,18 +48,16 @@ struct CarScreen: View {
                 switch sheet {
                 case .settings: SettingsScreen()
                 case .refuel: RefuelSheet()
+                case .start: StartSheet()
                 }
             }
         }
         #if DEBUG
-        .onAppear { if Demo.screen == "instellingen" { sheet = .settings } }
+        .onAppear {
+            if Demo.screen == "instellingen" { sheet = .settings }
+            if Demo.screen == "startvenster" { sheet = .start }
+        }
         #endif
-    }
-
-    private func fuel(_ odometer: Int?) -> CarEstimate.Fuel? {
-        let refuels = controller.refuels, tank = controller.car.tankLiters
-        if let range = controller.active?.rangeKm { return CarEstimate.fuel(rangeKm: range, refuels: refuels, tankLiters: tank) }
-        return CarEstimate.fuel(refuels: refuels, odometer: odometer, tankLiters: tank)
     }
 
     private var isDriving: Bool { controller.active.map { $0.pausedAt == nil } ?? false }
@@ -84,7 +82,9 @@ struct CarScreen: View {
 
     private var actions: some View {
         HStack(alignment: .top) {
-            QuickAction(title: controller.active == nil ? "Start rit" : "Naar rit", symbol: "road.lanes", isPrimary: true) { open(.trip) }
+            QuickAction(title: controller.active == nil ? "Start rit" : "Naar rit", symbol: "road.lanes", isPrimary: true) {
+                if controller.active == nil { sheet = .start } else { open(.trip) }
+            }
             QuickAction(title: "Getankt", symbol: "fuelpump.fill") { sheet = .refuel }
             QuickAction(title: "Prijzen", symbol: "eurosign") { open(.fuel) }
             QuickAction(title: "Naar auto", symbol: "figure.walk") { controller.trips.first?.end?.walk() }

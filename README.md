@@ -9,6 +9,7 @@ kilometers en je geschatte bereik op het CarPlay-dashboard. Na afloop komt de ri
 - **CarPlay**: Live Activity op het dashboard en een widget met pauzeknop.
 - **Ritten**: route op de kaart met pauzes en tankbeurten, rijtijd, gemiddelde en hoogste snelheid, kilometerstanden, adressen, privé of zakelijk, en export als CSV.
 - **Statistiek**: kilometers, rijtijd, verbruik en kosten per maand, per jaar of in totaal.
+- **Back-up**: ritten, routes, tankbeurten en je auto in één bestand, dat je zelf bewaart (*Instellingen › Back-up*).
 - **Tanken**: tankbeurten noteren met echt verbruik van volle tank tot volle tank, prijzen in Oostenrijk (E-Control) en Duitsland (Tankerkönig, eigen sleutel), en de vraag of omrijden loont.
 
 Het bereik is een schatting op basis van wat je zelf invult. Het dashboard van de auto is altijd leidend.

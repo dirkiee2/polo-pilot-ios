@@ -69,6 +69,14 @@ private let hour: TimeInterval = 3600
         #expect(CarEstimate.fuel(rangeKm: 200, refuels: [], tankLiters: 40) == nil)
     }
 
+    @Test func teTankenIsDeLegeRuimte() {
+        func fuel(_ liters: Double) -> CarEstimate.Fuel { .init(liters: liters, level: liters / 40, rangeKm: liters * 16) }
+        #expect(CarEstimate.litersToFill(fuel: fuel(12), tankLiters: 40) == 28)
+        #expect(CarEstimate.litersToFill(fuel: fuel(35), tankLiters: 40) == 5)
+        #expect(CarEstimate.litersToFill(fuel: fuel(36), tankLiters: 40) == 30)
+        #expect(CarEstimate.litersToFill(fuel: nil, tankLiters: 40) == 30)
+    }
+
     @Test func laatsteMaandenMetNullen() {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Europe/Amsterdam")!

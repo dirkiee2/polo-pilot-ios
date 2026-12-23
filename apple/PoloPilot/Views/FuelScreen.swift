@@ -60,12 +60,17 @@ struct FuelScreen: View {
             .navigationTitle("Tanken")
             .sheet(isPresented: $addsRefuel) { RefuelSheet() }
         }
+        .onAppear {
+            calculator.prefill(consumption: FuelLog.average(FuelLog.consumption(controller.refuels)),
+                               liters: CarEstimate.litersToFill(fuel: controller.fuelEstimate, tankLiters: controller.car.tankLiters))
+        }
         #if DEBUG
         .onAppear {
             if Demo.screen == "getankt" { addsRefuel = true }
             guard Demo.screen == "tanken" else { return }
             fuel.loadDemo(Demo.stations)
-            calculator = DetourInput(route: "1,899", detour: "1,749", liters: "30", km: "6", minutes: "9", consumption: "6,0")
+            calculator = DetourInput(route: "1,899", detour: "1,749", liters: "30", km: "6", minutes: "9", consumption: "6,0",
+                                     typedLiters: true, typedConsumption: true)
         }
         #endif
     }
@@ -112,6 +117,24 @@ private struct StationRow: View {
 
 struct DetourInput {
     var route = "", detour = "", liters = "30", km = "", minutes = "", consumption = "6,0"
+    /// Zodra de gebruiker zelf typt, blijft de app van dat veld af.
+    var typedLiters = false, typedConsumption = false
+
+    mutating func prefill(consumption average: Double?, liters room: Double) {
+        if !typedConsumption { consumption = Dutch.number(average ?? 6, decimals: 1) }
+        if !typedLiters { liters = Dutch.number(room) }
+    }
+
+    /// Voor de invoervelden: onthoudt dat de gebruiker er zelf iets in heeft gezet.
+    var enteredLiters: String {
+        get { liters }
+        set { if newValue != liters { (liters, typedLiters) = (newValue, true) } }
+    }
+
+    var enteredConsumption: String {
+        get { consumption }
+        set { if newValue != consumption { (consumption, typedConsumption) = (newValue, true) } }
+    }
 
     var result: Detour? {
         guard let route = Dutch.decimal(route), let detour = Dutch.decimal(detour), let liters = Dutch.decimal(liters),
@@ -127,10 +150,10 @@ private struct DetourSection: View {
         Section {
             NumberField(title: "Prijs op de route", text: $input.route, unit: "€/l")
             NumberField(title: "Prijs bij omrijden", text: $input.detour, unit: "€/l")
-            NumberField(title: "Te tanken", text: $input.liters, unit: "l")
+            NumberField(title: "Te tanken", text: $input.enteredLiters, unit: "l")
             NumberField(title: "Extra kilometers", text: $input.km, unit: "km")
             NumberField(title: "Extra tijd", text: $input.minutes, unit: "min", whole: true)
-            NumberField(title: "Verbruik", text: $input.consumption, unit: "l/100 km")
+            NumberField(title: "Verbruik", text: $input.enteredConsumption, unit: "l/100 km")
             if let result = input.result { DetourResult(result: result, minutes: Dutch.whole(input.minutes)) }
         } header: {
             Text("Loont omrijden?")

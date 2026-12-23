@@ -27,6 +27,8 @@ private struct StartTripView: View {
     @Environment(Settings.self) private var settings
     @State private var purpose = TripPurpose.personal
     @State private var odometer = ""
+    /// De door de app ingevulde stand, om hem als schatting te kunnen benoemen.
+    @State private var suggestion = ""
     @State private var range = ""
     @State private var stop = ""
     @State private var stopName = ""
@@ -39,7 +41,9 @@ private struct StartTripView: View {
             } header: {
                 Text("Van het dashboard")
             } footer: {
-                Text("Mag je leeg laten. Zonder actieradius zie je geen bereik.")
+                Text(!suggestion.isEmpty && odometer == suggestion
+                     ? "De kilometerstand is een schatting. Controleer met je dashboard."
+                     : "Mag je leeg laten. Zonder actieradius zie je geen bereik.")
             }
             StopSection(stop: $stop, stopName: $stopName, rangeKm: Dutch.decimal(range), reserveKm: Double(settings.reserveKm))
             Section {
@@ -53,8 +57,8 @@ private struct StartTripView: View {
                     Label("Start rit", systemImage: "play.fill").font(.headline).frame(maxWidth: .infinity)
                 }
                 .foregroundStyle(Color.night)
-                .listRowBackground(Color.pilot.opacity(isValid ? 1 : 0.4))
-                .disabled(!isValid)
+                .listRowBackground(Color.pilot.opacity(input == nil ? 0.4 : 1))
+                .disabled(input == nil)
             } footer: {
                 Text("Pauze na \(Dutch.duration(Double(settings.breakMinutes) * 60)), reserve \(settings.reserveKm) km. Vul alleen iets in als je stilstaat.")
             }
@@ -63,18 +67,19 @@ private struct StartTripView: View {
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Polo Pilot")
         .onAppear {
-            if odometer.isEmpty, let last = controller.suggestedOdometer { odometer = String(last) }
+            // Ververs een eerder voorstel, bijvoorbeeld na een tankbeurt. Eigen invoer blijft staan.
+            guard odometer.isEmpty || odometer == suggestion, let estimate = controller.suggestedOdometer else { return }
+            suggestion = String(estimate)
+            odometer = suggestion
         }
     }
 
-    private var isValid: Bool {
-        (range.isEmpty || Dutch.decimal(range) != nil) && (stop.isEmpty || Dutch.decimal(stop) != nil)
-            && (odometer.isEmpty || Dutch.whole(odometer) != nil)
+    private var input: TripStart? {
+        TripStart(purpose: purpose, odometer: odometer, range: range, stop: stop, stopName: stopName)
     }
 
     private func start() {
-        controller.start(TripStart(purpose: purpose, odometer: Dutch.whole(odometer), rangeKm: Dutch.decimal(range),
-                                   stopKm: Dutch.decimal(stop), stopName: stopName.isEmpty ? nil : stopName))
+        if let input { controller.start(input) }
     }
 }
 
@@ -341,6 +346,8 @@ private struct FinishSheet: View {
     @Environment(\.dismiss) private var dismiss
     let active: ActiveTrip
     @State private var odometer = ""
+    /// Verbeterde stand bij vertrek. Alleen in beeld als de eindstand lager is, want dan was de schatting te hoog.
+    @State private var departure = ""
     @State private var consumption = ""
     @State private var price = ""
     @State private var confirmsDiscard = false
@@ -350,13 +357,20 @@ private struct FinishSheet: View {
             Form {
                 Section {
                     NumberField(title: "Kilometerstand", text: $odometer, unit: "km", whole: true)
+                    // Een schatting komt alleen na een tik in het veld, nooit vanzelf.
+                    if odometer.isEmpty, let estimate = usableEstimate {
+                        Button("Gebruik schatting: \(Dutch.number(Double(estimate))) km") { odometer = String(estimate) }
+                    }
+                    if odometerIsLow {
+                        NumberField(title: "Stand bij vertrek", text: $departure, unit: "km", whole: true)
+                    }
                     NumberField(title: "Gemiddeld verbruik", text: $consumption, unit: "l/100 km")
                     NumberField(title: "Literprijs", text: $price, unit: "€")
                 } header: {
                     Text("Van het dashboard")
                 } footer: {
                     Text(odometerIsLow
-                         ? "Deze stand is lager dan bij vertrek (\(Dutch.number(Double(active.trip.startOdometer ?? 0))) km)."
+                         ? "Deze stand is lager dan bij vertrek (\(Dutch.number(Double(active.trip.startOdometer ?? 0))) km). Verbeter een van beide. Volgens GPS reed je \(Dutch.number(active.trip.gpsMeters / 1000)) km."
                          : "Alles mag leeg blijven en is later aan te passen. Volgens GPS reed je \(Dutch.number(active.trip.gpsMeters / 1000)) km.")
                 }
                 Section {
@@ -385,7 +399,8 @@ private struct FinishSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Bewaar") {
                         dismiss()
-                        controller.finish(odometer: Dutch.whole(odometer), consumption: Dutch.decimal(consumption), price: Dutch.decimal(price))
+                        controller.finish(odometer: Dutch.whole(odometer), startOdometer: odometerIsLow ? Dutch.whole(departure) : nil,
+                                          consumption: Dutch.decimal(consumption), price: Dutch.decimal(price))
                     }
                     .disabled(!isValid)
                 }
@@ -393,13 +408,22 @@ private struct FinishSheet: View {
         }
     }
 
+    private var usableEstimate: Int? {
+        controller.estimatedOdometer.flatMap { $0 >= active.trip.startOdometer ?? 0 ? $0 : nil }
+    }
+
     private var odometerIsLow: Bool {
         guard let start = active.trip.startOdometer, let end = Dutch.whole(odometer) else { return false }
         return end < start
     }
 
+    private var departureIsValid: Bool {
+        guard odometerIsLow, let end = Dutch.whole(odometer) else { return true }
+        return Dutch.whole(departure).map { $0 <= end } ?? false
+    }
+
     private var isValid: Bool {
-        !odometerIsLow && (odometer.isEmpty || Dutch.whole(odometer) != nil)
+        departureIsValid && (odometer.isEmpty || Dutch.whole(odometer) != nil)
             && (consumption.isEmpty || Dutch.decimal(consumption) != nil) && (price.isEmpty || Dutch.decimal(price) != nil)
     }
 }

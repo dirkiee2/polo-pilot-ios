@@ -27,6 +27,21 @@ public struct Refuel: Codable, Identifiable, Equatable, Sendable {
         self.place = place
     }
 
+    /// Alleen velden met een vanzelfsprekende standaardwaarde mogen ontbreken.
+    /// Zet elk nieuw veld ook hier, anders wordt het niet gelezen.
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(UUID.self, forKey: .id)
+        date = try values.decode(Date.self, forKey: .date)
+        liters = try values.decode(Double.self, forKey: .liters)
+        total = try values.decodeIfPresent(Double.self, forKey: .total)
+        odometer = try values.decodeIfPresent(Int.self, forKey: .odometer)
+        isFull = try values.decodeIfPresent(Bool.self, forKey: .isFull) ?? true
+        missedPrevious = try values.decodeIfPresent(Bool.self, forKey: .missedPrevious) ?? false
+        station = try values.decodeIfPresent(String.self, forKey: .station) ?? ""
+        place = try values.decodeIfPresent(Place.self, forKey: .place)
+    }
+
     public var pricePerLiter: Double? {
         guard let total, liters > 0 else { return nil }
         return total / liters
