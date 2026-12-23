@@ -1,0 +1,30 @@
+import Foundation
+import Testing
+@testable import PoloCore
+
+@Suite struct Reischecklist {
+    @Test func zesLandenMetBronnen() {
+        #expect(Checklist.countries.map(\.code) == ["DE", "AT", "CH", "FR", "IT", "BE"])
+        let items = Checklist.countries.flatMap(\.items)
+        #expect(Set(items.map(\.id)).count == items.count)
+        for item in items {
+            #expect(item.source.scheme == "https", "\(item.id)")
+            #expect(!item.text.isEmpty && !item.sourceName.isEmpty, "\(item.id)")
+            #expect(!item.text.contains("—") && !item.text.contains("–"), "\(item.id)")
+            // Vinkjes worden als tekst met komma's bewaard.
+            #expect(!item.id.contains(","))
+        }
+        for country in Checklist.countries {
+            let topics = Set(country.items.map(\.topic))
+            #expect(topics.isSuperset(of: [.toll, .winter, .gear]), "\(country.name)")
+            #expect(country.items.allSatisfy { $0.id.hasPrefix(country.code.lowercased() + "-") }, "\(country.name)")
+        }
+    }
+
+    /// Een bedrag zonder jaartal veroudert ongemerkt.
+    @Test func bedragenHebbenEenJaartal() {
+        for item in Checklist.countries.flatMap(\.items) where item.text.contains("€") || item.text.contains("CHF") {
+            #expect(item.text.contains("202"), "\(item.id)")
+        }
+    }
+}

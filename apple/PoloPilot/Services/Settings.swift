@@ -19,6 +19,11 @@ final class Settings {
     /// Wanneer de opdrachten voor het laatst echt draaiden, zodat je ziet of de automatisering werkt.
     var lastStartShortcut: Date? { didSet { defaults.set(lastStartShortcut, forKey: "lastStartShortcut") } }
     var lastLeaveShortcut: Date? { didSet { defaults.set(lastLeaveShortcut, forKey: "lastLeaveShortcut") } }
+    var checksRDWMonthly: Bool { didSet { defaults.set(checksRDWMonthly, forKey: "checksRDWMonthly") } }
+    var garageReminders: Bool { didSet { defaults.set(garageReminders, forKey: "garageReminders") } }
+    /// Voor welke kilometerstand en wanneer de onderhoudsmelding is gepland, zodat hij maar één keer komt.
+    var kmReminderTarget: Int? { didSet { defaults.set(kmReminderTarget, forKey: "kmReminderTarget") } }
+    var kmReminderDate: Date? { didSet { defaults.set(kmReminderDate, forKey: "kmReminderDate") } }
     var tankerkoenigKey: String { didSet { Keychain.save(tankerkoenigKey) } }
 
     init(defaults: UserDefaults = .standard) {
@@ -33,6 +38,10 @@ final class Settings {
         lastDriveSuggestion = defaults.object(forKey: "lastDriveSuggestion") as? Date
         lastStartShortcut = defaults.object(forKey: "lastStartShortcut") as? Date
         lastLeaveShortcut = defaults.object(forKey: "lastLeaveShortcut") as? Date
+        checksRDWMonthly = defaults.bool(forKey: "checksRDWMonthly")
+        garageReminders = defaults.bool(forKey: "garageReminders")
+        kmReminderTarget = defaults.object(forKey: "kmReminderTarget") as? Int
+        kmReminderDate = defaults.object(forKey: "kmReminderDate") as? Date
         tankerkoenigKey = Keychain.load() ?? ""
     }
 

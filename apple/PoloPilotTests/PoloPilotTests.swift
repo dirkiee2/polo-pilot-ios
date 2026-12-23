@@ -568,3 +568,196 @@ extension RitTests {
         #expect(controller.trips.first?.purpose == .personal)
     }
 }
+
+extension RitTests {
+    @Test func garageBlijftBewaardEnRuimtBijlagenOp() {
+        let store = temporaryStore()
+        let first = TripController(store: store, settings: settings())
+        var entry = MaintenanceEntry(date: Date(timeIntervalSince1970: 1_900_000_000), cost: 100, attachments: ["a.pdf"])
+        #expect(first.garage.save(entry, adding: [PendingAttachment(data: Data([1, 2]), fileName: "a.pdf")]))
+        #expect(first.garage.save(Expense(amount: 10, date: entry.date)))
+
+        let second = TripController(store: store, settings: settings())
+        #expect(second.garage.data.entries == [entry])
+        #expect(second.garage.data.expenses.count == 1)
+        #expect((try? Data(contentsOf: second.garage.url(of: "a.pdf"))) == Data([1, 2]))
+
+        entry.attachments = []
+        #expect(second.garage.save(entry))
+        #expect(!FileManager.default.fileExists(atPath: second.garage.url(of: "a.pdf").path))
+    }
+
+    @Test func backupNeemtGarageEnBijlageMee() async throws {
+        let source = TripController(store: temporaryStore(), settings: settings())
+        source.garage.addDocument(PendingAttachment(data: Data([7, 8, 9]), fileName: "polis.pdf"), name: "Polis")
+        var glovebox = source.garage.data.glovebox
+        glovebox.oil = "5W-30"
+        source.garage.save(glovebox)
+        let file = try await source.backupFile()
+
+        let store = temporaryStore()
+        let target = TripController(store: store, settings: settings())
+        target.garage.save(Expense(amount: 5, date: Date()))
+        let (backup, _) = try await target.inspect(backup: file)
+        #expect(target.garage.newItems(in: backup) == 1)
+        #expect(target.apply(backup))
+        let restored = TripController(store: store, settings: settings()).garage
+        #expect(restored.data.expenses.count == 1)
+        #expect(restored.data.glovebox.oil == "5W-30")
+        #expect(restored.data.glovebox.documents.map(\.name) == ["Polis"])
+        #expect((try? Data(contentsOf: restored.url(of: "polis.pdf"))) == Data([7, 8, 9]))
+        #expect(target.garage.newItems(in: backup) == 0)
+    }
+
+    @Test func bijlageUitBackupBlijftBinnenDeMap() {
+        let controller = TripController(store: temporaryStore(), settings: settings())
+        var glovebox = Glovebox()
+        glovebox.documents = [Glovebox.Document(name: "Raar", fileName: "../garage.json")]
+        let backup = Backup(createdAt: Date(), trips: [], refuels: [], car: nil, routes: [:], photo: nil,
+                            garage: GarageData(glovebox: glovebox), documents: ["../garage.json": Data([0])])
+        #expect(controller.apply(backup))
+        #expect(TripController(store: controller.garage.store, settings: settings()).garage.data.glovebox.documents.count == 1)
+    }
+
+    @Test func kilometermeldingKomtMaarEenKeer() {
+        let own = settings()
+        var car = Car()
+        car.serviceKm = 50_000
+        let now = Date()
+        let first = GarageNotifications.plan(car: car, odometer: 49_000, settings: own, now: now)
+        #expect(first.map(\.id) == [GarageReminders.kmReminderID])
+        // Nog niet afgegaan: hetzelfde moment blijft staan.
+        #expect(GarageNotifications.plan(car: car, odometer: 49_100, settings: own, now: now).first?.date == first.first?.date)
+        let later = now.addingTimeInterval(3 * 86_400)
+        #expect(GarageNotifications.plan(car: car, odometer: 49_200, settings: own, now: later).isEmpty)
+        car.serviceKm = 50_500
+        #expect(GarageNotifications.plan(car: car, odometer: 49_200, settings: own, now: later).count == 1)
+    }
+}
+
+/// Verzameld wat er gepland werd, zodat de test geen echte meldingen nodig heeft.
+@MainActor
+private final class Recorder {
+    var reminders: [[String]] = []
+    var news: [String] = []
+}
+
+/// Verzonnen antwoorden van de RDW; een kenteken met klinkers bestaat niet.
+private func rdw(apk: String, failing: String? = nil) -> @Sendable (URL) async throws -> Data {
+    { url in
+        let path = url.lastPathComponent
+        if let failing, path.hasPrefix(failing) { throw URLError(.timedOut) }
+        let json = switch path {
+        case "m9d7-ebf2.json": #"[{"merk":"VOLKSWAGEN","handelsbenaming":"POLO","vervaldatum_apk":"\#(apk)","openstaande_terugroepactie_indicator":"Ja"}]"#
+        case "8ys7-d773.json": #"[{"brandstof_omschrijving":"Benzine","brandstof_verbruik_gecombineerd_wltp":"5.400"}]"#
+        case "t49b-isb7.json": #"[{"referentiecode_rdw":"ABC1","code_status":"O","status":"Openstaande terugroepactie"}]"#
+        case "j9yg-7rg9.json": #"[{"referentiecode_rdw":"ABC1","omschrijving_defect":"Defect"}]"#
+        default: "[]"
+        }
+        return Data(json.utf8)
+    }
+}
+
+@MainActor
+@Suite(.serialized) struct VoertuigTests {
+    private func controller(_ store: TripStore) -> TripController {
+        let controller = TripController(store: store, settings: settings())
+        var car = Car()
+        car.plate = "PO-LO-26"
+        controller.save(car)
+        return controller
+    }
+
+    @Test func gegevensBlijvenOfflineEnWerkenDeAutoBij() async {
+        let store = temporaryStore()
+        let first = controller(store)
+        let recorder = Recorder()
+        first.vehicle.notify = { recorder.news.append($0) }
+        first.vehicle.download = rdw(apk: "20270315")
+        await first.vehicle.refresh(using: first)
+        #expect(first.car.hasRecall)
+        #expect(first.car.inspectionDue != nil)
+        #expect(first.car.factory == 5.4)
+        #expect(recorder.news.isEmpty)
+
+        // Een nieuwe APK-datum meldt de app, ook als een ander deel mislukt.
+        first.vehicle.download = rdw(apk: "20280315", failing: "8ys7")
+        await first.vehicle.refresh(using: first)
+        #expect(recorder.news.count == 1)
+        #expect(first.car.factory == 5.4)
+        #expect(first.vehicle.message != nil)
+
+        let second = TripController(store: store, settings: settings())
+        #expect(second.vehicle.details(for: second.car.plate)?.openRecalls.first?.defect == "Defect")
+    }
+
+    @Test func anderKentekenWistDeOudeGegevens() async {
+        let store = temporaryStore()
+        let app = controller(store)
+        app.vehicle.download = rdw(apk: "20270315")
+        await app.vehicle.refresh(using: app)
+        var car = app.car
+        car.plate = "PO-LO-2"
+        app.save(car)
+        #expect(app.vehicle.details != nil)
+        car.plate = "PO-LO-27"
+        app.save(car)
+        #expect(app.vehicle.details == nil)
+        #expect(app.car.factory == nil)
+        #expect(TripController(store: store, settings: settings()).vehicle.details == nil)
+    }
+
+    @Test func maandcontroleAlleenAlsDieAanStaat() async {
+        let app = controller(temporaryStore())
+        app.vehicle.download = rdw(apk: "20270315")
+        await app.vehicle.checkIfDue(using: app)
+        #expect(app.vehicle.details == nil)
+        app.settings.checksRDWMonthly = true
+        await app.vehicle.checkIfDue(using: app)
+        #expect(app.vehicle.details != nil)
+    }
+}
+
+@MainActor
+@Suite(.serialized) struct ParkeerTests {
+    private func drive(_ controller: TripController) {
+        let now = Date()
+        controller.start(TripStart())
+        controller.receive([GeoSample(time: now, latitude: 52, longitude: 5, accuracy: 5, speed: 0)])
+        controller.finish(odometer: nil, consumption: nil, price: nil)
+    }
+
+    @Test func ontstaatBijAfrondenEnVervaltBijEenNieuweRit() {
+        let store = temporaryStore()
+        let app = TripController(store: store, settings: settings())
+        let recorder = Recorder()
+        app.parking.plan = { recorder.reminders.append($0.map(\.id)) }
+        drive(app)
+        #expect(app.parking.current?.tripID == app.trips.first?.id)
+
+        var parking = app.parking.current!
+        parking.level = "2"
+        parking.expiresAt = Date().addingTimeInterval(3600)
+        #expect(app.parking.save(parking))
+        #expect(app.parking.setPhoto(Data([1, 2, 3])))
+        #expect(recorder.reminders.last == Parking.reminderIDs)
+
+        let reopened = TripController(store: store, settings: settings()).parking
+        #expect(reopened.current?.level == "2")
+        #expect(reopened.photo() == Data([1, 2, 3]))
+        let photo = store.folder.appending(path: reopened.current?.photoFile ?? "")
+
+        app.start(TripStart())
+        #expect(app.parking.current == nil)
+        #expect(recorder.reminders.last == [])
+        #expect(!FileManager.default.fileExists(atPath: photo.path))
+        #expect(TripController(store: store, settings: settings()).parking.current == nil)
+    }
+
+    @Test func zonderPlekGeenParkeerplek() {
+        let app = TripController(store: temporaryStore(), settings: settings())
+        app.start(TripStart())
+        app.finish(odometer: nil, consumption: nil, price: nil)
+        #expect(app.parking.current == nil)
+    }
+}

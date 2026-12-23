@@ -38,7 +38,7 @@ private struct AutoBackupSection: View {
         } header: {
             Text("Automatisch")
         } footer: {
-            Text("Na een rit of tankbeurt bewaart de app een back-up in de map die je kiest, bijvoorbeeld in iCloud Drive. De vorige versie blijft ook staan. Het bestand bevat je ritten, routes, vaste plekken en kenteken.")
+            Text("Na een rit of tankbeurt bewaart de app een back-up in de map die je kiest, bijvoorbeeld in iCloud Drive. De vorige versie blijft ook staan. Het bestand bevat je ritten, routes, vaste plekken, kenteken en garage, ook je documenten. Die zijn daar niet met Face ID beveiligd.")
         }
     }
 }
@@ -63,7 +63,7 @@ private struct ManualBackupSection: View {
         } header: {
             Text("Zelf bewaren")
         } footer: {
-            Text("Hierin zitten je ritten, routes, tankbeurten, vaste plekken en je auto met kenteken en foto. Een rit die nog loopt, zit er niet in. Bewaar het bestand zelf, bijvoorbeeld in Bestanden.")
+            Text("Hierin zitten je ritten, routes, tankbeurten, vaste plekken je auto met kenteken en foto en je garage met documenten. Een rit die nog loopt, zit er niet in. Bewaar het bestand zelf, bijvoorbeeld in Bestanden.")
         }
     }
 
@@ -82,6 +82,7 @@ private struct RestoreSection: View {
     private struct Found {
         var backup: Backup
         var restore: Backup.Restore
+        var newGarageItems: Int
     }
 
     @Environment(TripController.self) private var controller
@@ -114,7 +115,7 @@ private struct RestoreSection: View {
             Button("Zet terug") { apply(found.backup) }
             Button("Annuleer", role: .cancel) {}
         } message: { found in
-            Text(Self.summary(found.restore))
+            Text(Self.summary(found.restore) + (found.newGarageItems == 0 ? "" : " Voor de garage: \(found.newGarageItems) erbij."))
         }
     }
 
@@ -124,7 +125,7 @@ private struct RestoreSection: View {
         Task {
             do {
                 let (backup, restore) = try await controller.inspect(backup: url)
-                found = Found(backup: backup, restore: restore)
+                found = Found(backup: backup, restore: restore, newGarageItems: controller.garage.newItems(in: backup))
                 isConfirming = true
             } catch BackupError.newerVersion {
                 show("Deze back-up komt uit een nieuwere versie. Werk de app eerst bij.", failed: true)

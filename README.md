@@ -9,8 +9,9 @@ kilometers en je geschatte bereik op het CarPlay-dashboard. Na afloop komt de ri
 - **Ritten vanzelf**: opdrachten voor Siri en Opdrachten (*Start rit*, *Auto verlaten*, *Rond rit af*, *Getankt*, *Waar staat mijn auto?*). Met twee automatiseringen start en stopt een rit met CarPlay; de app legt dat uit bij *Instellingen › Ritten vanzelf*.
 - **CarPlay**: Live Activity op het dashboard en een widget met pauzeknop.
 - **Ritten**: route op de kaart met pauzes en tankbeurten, rijtijd, gemiddelde en hoogste snelheid, kilometerstanden, adressen, privé of zakelijk, en export als CSV.
-- **Statistiek**: kilometers, rijtijd, verbruik en kosten per maand, per jaar of in totaal.
-- **Back-up**: ritten, routes, tankbeurten en je auto in één bestand, dat je zelf bewaart (*Instellingen › Back-up*).
+- **Statistiek** (bij Ritten): kilometers, rijtijd, verbruik en kosten per maand, per jaar of in totaal.
+- **Garage**: onderhoudslogboek met profieldiepte en facturen, kosten per maand en per kilometer, meldingen voor APK en onderhoud, en een handschoenenkastje met bandenspanning, pechhulp en papieren achter Face ID.
+- **Back-up**: ritten, routes, tankbeurten, je auto en je garage met documenten in één bestand, dat je zelf bewaart (*Instellingen › Back-up*).
 - **Tanken**: tankbeurten noteren met echt verbruik van volle tank tot volle tank, prijzen in Oostenrijk (E-Control) en Duitsland (Tankerkönig, eigen sleutel), en de vraag of omrijden loont.
 
 Het bereik is een schatting op basis van wat je zelf invult. Het dashboard van de auto is altijd leidend.

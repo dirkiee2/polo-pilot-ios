@@ -88,10 +88,41 @@ Zonder CarPlay-toestemming van Apple is er geen andere manier om het verbinden t
 - **Nakijken:** een voorstel blijft een voorstel tot je Privé of Zakelijk kiest, in *Nakijken* of in de rit.
 - **Bewaren:** in `plekken.json`, en in elke back-up als optioneel veld. Oude back-ups blijven leesbaar.
 
+## Voertuigkaart en terugroepacties
+- **Bronnen:** open data van de RDW zonder sleutel: voertuig, brandstof, status en uitleg van terugroepacties.
+  De verzoeken lopen tegelijk. Mislukt een deel, dan blijft dat deel van de vorige keer staan of is het onbekend.
+- **Bewaren** in `voertuig.json`, zodat het zonder internet zichtbaar is. Bij een ander kenteken vervalt het.
+- **Wanneer:** op verzoek, of bij het openen van de app als *Controleer elke maand bij de RDW* aan staat (standaard uit)
+  en de laatste keer meer dan 30 dagen geleden is. Er is geen achtergrondtaak. Een nieuwe terugroepactie of andere APK-datum geeft een melding.
+- **Startschatting:** zolang er geen eigen verbruik uit volle tanken is, rekent de app met het WLTP-cijfer en zegt erbij
+  dat het een schatting volgens fabrieksopgave is.
+
+## Parkeren en reischecklist
+- **Parkeerplek** ontstaat bij het afronden van een rit met een eindplek en vervalt bij het starten van een nieuwe rit.
+  Etage, vak, notitie, foto en parkeertijd (melding 15 minuten vooraf en op tijd) staan in `parkeren.json`.
+- **Niet in de back-up:** de parkeerplek is tijdelijk en de voertuiggegevens zijn opnieuw op te halen.
+  Alleen APK-datum, terugroepactie en fabrieksverbruik staan bij de auto en gaan wel mee.
+- **Reischecklist:** vaste tekst in de app, per punt met bron en één datum van controle. Regels veranderen; de link is leidend.
+  Vinkjes staan in de instellingen van de app.
+
+## Garage
+- **Tabs:** Auto, Rit, Ritten, Garage, Tanken. Statistiek is een onderdeel van Ritten.
+- **Bewaren:** `garage.json` voor onderhoud, uitgaven en handschoenenkastje. Een eigen `GarageController`, zodat de ritcode niet groeit.
+  Na een leesfout wordt er niets overschreven.
+- **Bijlagen** staan in `documenten/` en zijn alleen leesbaar bij een ontgrendelde iPhone. Foto's worden verkleind tot 2000 punten,
+  een PDF is hooguit 15 MB. In de back-up staan ze als optioneel veld en daar zijn ze niet extra beveiligd; de app zegt dat erbij.
+  De automatische back-up neemt een bijlage over uit de vorige, omdat hij bij een vergrendeld scherm niet te lezen is.
+- **Kosten:** alleen wat je invult, zonder afschrijving. Een terugkerend bedrag telt per begonnen maand voor zijn deel mee.
+  Per kilometer pas vanaf 100 gereden kilometers.
+- **Meldingen** (standaard uit): APK 60 en 30 dagen vooraf, onderhoud 30 dagen voor de datum, om 10:00. Bij nog 1500 km of minder
+  volgt één melding per ingevulde kilometerstand. Ze worden opnieuw gepland bij openen, sluiten en wijzigen van de auto.
+- **Tegels** tonen de stand in kleur en tekst: Goed, Binnenkort (APK 60 dagen, beurt 30 dagen of 1500 km) of Te laat.
+- **Papieren** (polis en documenten) zitten achter Face ID of de toegangscode en gaan weer op slot als de app naar de achtergrond gaat.
+
 ## Privacy
-- Het kenteken staat alleen op de iPhone en gaat alleen op verzoek naar de RDW. Het hoort niet in deze repo.
+- Het kenteken staat alleen op de iPhone en gaat alleen naar de RDW op verzoek, of maandelijks als je dat zelf aanzet. Het hoort niet in deze repo.
 - De route staat alleen op de iPhone, is uit te zetten en verdwijnt samen met de rit.
-- Een back-up is één JSON-bestand met ritten, routes, tankbeurten, vaste plekken, auto, kenteken en foto, zonder de lopende rit. Jij kiest waar het blijft.
+- Een back-up is één JSON-bestand met ritten, routes, tankbeurten, vaste plekken, auto, kenteken, foto en garage met documenten, zonder de lopende rit. Jij kiest waar het blijft.
 - Bij het noteren van een tankbeurt zoekt Apple Kaarten het tankstation waar je staat.
 - Adressen worden opgezocht via Apple. Tankprijzen worden alleen op verzoek opgehaald, met een afgerond zoekpunt.
 - Kenteken, sleutels en certificaten horen niet in deze openbare repo.

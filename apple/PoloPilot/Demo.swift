@@ -25,7 +25,11 @@ enum Demo {
         car.plate = "PO-LO-26"
         car.inspectionDue = now.addingTimeInterval(400 * 86_400)
         car.serviceKm = 60_000
+        car.serviceDate = now.addingTimeInterval(24 * 86_400)
         controller.save(car)
+        controller.garage.loadDemo(garage(now: now))
+        controller.vehicle.loadDemo(vehicle(now: now))
+        controller.parking.loadDemo(["auto", "auto-onder", "parkeren"].contains(screen) ? parking(now: now) : nil)
         // Alleen in het geheugen, zodat de andere schermen van een vorige start niets overhouden.
         let showsPlaces = screen == "plekken" || screen == "nakijken"
         controller.loadDemo(active: active, trips: trips(now: now) + (showsPlaces ? placeTrips(now: now) : []),
@@ -89,6 +93,63 @@ enum Demo {
             }
         }
         return points
+    }
+
+    /// Verzonnen onderhoud, uitgaven en papieren.
+    static func garage(now: Date) -> GarageData {
+        func ago(_ days: Double) -> Date { now.addingTimeInterval(-days * 86_400) }
+        var glovebox = Glovebox()
+        (glovebox.frontNormal, glovebox.rearNormal, glovebox.frontLoaded, glovebox.rearLoaded) = (2.3, 2.1, 2.5, 2.9)
+        glovebox.oil = "5W-30"
+        glovebox.tireSize = "185/65 R15"
+        glovebox.assistanceName = "Voorbeeld Wegenhulp"
+        glovebox.assistancePhone = "0800 0000"
+        glovebox.insurer = "Voorbeeld Verzekeringen"
+        glovebox.policyNumber = "VB-000000"
+        glovebox.documents = [Glovebox.Document(name: "Polisblad", fileName: "demo.pdf")]
+        return GarageData(entries: [
+            MaintenanceEntry(date: ago(40), kind: .tires, odometer: 46_300, cost: 89, garage: "Garage Voorbeeld",
+                             note: "Winterbanden gemonteerd", treadDepths: [5.5, 5.4, 3.8, 3.9]),
+            MaintenanceEntry(date: ago(150), kind: .service, odometer: 44_900, cost: 245, garage: "Garage Voorbeeld", note: "Olie en filters"),
+            MaintenanceEntry(date: ago(320), kind: .inspection, odometer: 40_100, cost: 39.5, garage: "Garage Voorbeeld"),
+        ], expenses: [
+            Expense(name: "Autoverzekering", kind: .insurance, amount: 48.2, date: ago(400), repeats: .monthly),
+            Expense(name: "Wegenbelasting", kind: .tax, amount: 118, date: ago(400), repeats: .quarterly),
+            Expense(name: "Vignet Oostenrijk", kind: .vignette, amount: 12.4, date: ago(5)),
+            Expense(name: "Wasstraat", kind: .wash, amount: 11, date: ago(12)),
+        ], glovebox: glovebox)
+    }
+
+    /// Verzonnen antwoord van de RDW, met een open en een herstelde terugroepactie.
+    static func vehicle(now: Date) -> VehicleDetails {
+        var details = VehicleDetails()
+        details.plate = "POLO26"
+        details.fetchedAt = now
+        (details.brand, details.model, details.color) = ("Volkswagen", "Polo", "grijs")
+        details.firstAdmission = now.addingTimeInterval(-5 * 365 * 86_400)
+        (details.listPrice, details.massReady, details.towBraked, details.towUnbraked) = (22_000, 1100, 1000, 560)
+        details.insured = true
+        details.odometerVerdict = "Logisch"
+        details.inspectionDue = now.addingTimeInterval(400 * 86_400)
+        details.openRecallIndicator = true
+        (details.fuel, details.consumption, details.powerKW) = ("Benzine", 5.4, 70)
+        (details.emissionCode, details.emissionLevel) = ("6", "EURO 6")
+        details.recalls = [
+            Recall(code: "DEMO-02", statusCode: "O", status: "Openstaande terugroepactie",
+                   defect: "Voorbeeld: een onderdeel van de gordel kan loslaten.",
+                   consequences: "De gordel houdt je dan minder goed tegen bij een botsing.",
+                   remedy: "De dealer controleert het onderdeel en vervangt het gratis.", phone: "0800-0000000",
+                   risk: "Letsel bij een ongeval", announcedAt: now.addingTimeInterval(-60 * 86_400)),
+            Recall(code: "DEMO-01", statusCode: "P", status: "Producent heeft herstel gemeld", defect: "Voorbeeld: software van de motor."),
+        ]
+        details.recallsCheckedAt = now
+        return details
+    }
+
+    static func parking(now: Date) -> Parking {
+        Parking(place: Place(latitude: 52.060, longitude: 5.110, address: "Voorbeeldstraat 1, Utrecht"),
+                parkedAt: now.addingTimeInterval(-40 * 60), level: "2", spot: "14", note: "Bij de lift",
+                expiresAt: now.addingTimeInterval(50 * 60))
     }
 
     static func refuels(now: Date) -> [Refuel] {

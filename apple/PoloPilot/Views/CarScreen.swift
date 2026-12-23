@@ -6,10 +6,11 @@ import SwiftUI
 struct CarScreen: View {
     @Environment(TripController.self) private var controller
     let open: (AppTab) -> Void
+    let openGarage: (GarageRoute) -> Void
     @State private var sheet: CarSheet?
 
     private enum CarSheet: Identifiable {
-        case settings, refuel, start
+        case settings, refuel, start, parking
         var id: Self { self }
     }
 
@@ -22,8 +23,11 @@ struct CarScreen: View {
                     header
                     expiry(now)
                     CarView(photo: controller.carPhoto, isDriving: isDriving)
-                    FuelGauge(fuel: controller.fuelEstimate, tripRange: controller.active?.rangeKm)
+                    FuelGauge(fuel: controller.fuelEstimate, tripRange: controller.active?.rangeKm, hasFactory: controller.car.factory != nil)
                     actions
+                    if controller.active == nil, let parking = controller.parking.current {
+                        ParkingCard(parking: parking) { sheet = .parking }
+                    }
                     if controller.car.plate.isEmpty { setup }
                     MonthsCard(trips: controller.trips) { open(.stats) }
                     HStack(spacing: 16) {
@@ -50,6 +54,7 @@ struct CarScreen: View {
                 case .settings: SettingsScreen()
                 case .refuel: RefuelSheet()
                 case .start: StartSheet()
+                case .parking: ParkingSheet()
                 }
             }
         }
@@ -57,6 +62,7 @@ struct CarScreen: View {
         .onAppear {
             if ["instellingen", "plekken", "instelhulp"].contains(Demo.screen ?? "") { sheet = .settings }
             if Demo.screen == "startvenster" { sheet = .start }
+            if Demo.screen == "parkeren" { sheet = .parking }
         }
         #endif
     }
@@ -122,18 +128,39 @@ struct CarScreen: View {
     private func maintenance(_ odometer: Int?, _ now: Date) -> some View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible())], spacing: 16) {
             Tile(title: "Kilometerstand", value: odometer.map { Dutch.number(Double($0)) } ?? "–", caption: odometer == nil ? "Nog niet ingevuld" : "Schatting in km")
+            inspectionTile(now)
+            serviceTile(odometer, now)
+            if controller.car.hasRecall {
+                garageLink(.recalls) { Tile(title: "Terugroepactie", value: "Open", caption: "Volgens de RDW", status: .late) }
+            }
+        }
+    }
+
+    private func inspectionTile(_ now: Date) -> some View {
+        garageLink(.maintenance) {
             if let due = controller.car.inspectionDue {
-                let days = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: now), to: due).day ?? 0
-                Tile(title: "APK", value: days < 0 ? "Verlopen" : days < 90 ? "\(days) dagen" : Dutch.day(due), caption: days < 90 ? "Tot \(Dutch.day(due))" : "Geldig tot")
+                let days = GarageReminders.days(until: due, now: now, calendar: .current)
+                Tile(title: "APK", value: days < 0 ? "Verlopen" : days < 90 ? "\(days) dagen" : Dutch.day(due), caption: days < 90 ? "Tot \(Dutch.day(due))" : "Geldig tot",
+                     status: GarageReminders.inspectionStatus(due, now: now, calendar: .current))
             } else {
                 Tile(title: "APK", value: "–", caption: "Via kenteken")
             }
-            if let service = controller.car.serviceKm {
-                let left = odometer.map { service - $0 }
-                Tile(title: "Volgende beurt", value: left.map { $0 < 0 ? "Nu nodig" : "\(Dutch.number(Double($0))) km" } ?? "–", caption: "Bij \(Dutch.number(Double(service))) km")
-            }
-            if controller.car.hasRecall { Tile(title: "Terugroepactie", value: "Open", caption: "Volgens de RDW") }
         }
+    }
+
+    private func serviceTile(_ odometer: Int?, _ now: Date) -> some View {
+        let car = controller.car
+        let status = GarageReminders.serviceStatus(ServicePlan(car: car), odometer: odometer, now: now, calendar: .current)
+        let left = car.serviceKm.flatMap { service in odometer.map { service - $0 } }
+        let value: String = left.map { $0 < 0 ? "Nu nodig" : "\(Dutch.number(Double($0))) km" } ?? car.serviceDate.map { Dutch.day($0) } ?? "–"
+        let caption: String = car.serviceKm.map { "Bij \(Dutch.number(Double($0))) km" } ?? (car.serviceDate == nil ? "Nog niet ingevuld" : "Uiterlijk op")
+        return garageLink(.maintenance) { Tile(title: "Volgende beurt", value: value, caption: caption, status: status) }
+    }
+
+    private func garageLink(_ route: GarageRoute, @ViewBuilder _ tile: () -> some View) -> some View {
+        Button { openGarage(route) } label: { tile() }
+            .buttonStyle(.plain)
+            .accessibilityHint("Opent de garage")
     }
 }
 
@@ -194,6 +221,7 @@ private struct FuelGauge: View {
     let fuel: CarEstimate.Fuel?
     /// Tijdens een rit gaat de zelf ingevulde actieradius voor.
     let tripRange: Double?
+    let hasFactory: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var level = 0.0
 
@@ -209,8 +237,12 @@ private struct FuelGauge: View {
                 }
             } else {
                 Text("Bereik nog onbekend").font(.title3.bold())
-                Text("Noteer twee keer een volle tank met kilometerstand. Dan schat de app je bereik uit je eigen verbruik.")
+                Text(hasFactory ? "Noteer een volle tank met kilometerstand. Dan schat de app je bereik."
+                     : "Noteer twee keer een volle tank met kilometerstand. Dan schat de app je bereik uit je eigen verbruik.")
                     .font(.subheadline).foregroundStyle(.white.opacity(0.8))
+            }
+            if fuel?.isFactory == true {
+                Text("Schatting volgens fabrieksopgave").font(.subheadline).foregroundStyle(.white.opacity(0.8))
             }
             if let fuel {
                 GeometryReader { frame in

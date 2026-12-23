@@ -29,7 +29,13 @@ final class TripController: NSObject {
     private(set) var trips: [Trip] = [] { didSet { if trips != oldValue { autoBackup.schedule() } } }
     private(set) var refuels: [Refuel] = [] { didSet { if refuels != oldValue { autoBackup.schedule() } } }
     private(set) var places: [KnownPlace] = [] { didSet { if places != oldValue { autoBackup.schedule() } } }
-    private(set) var car = Car() { didSet { if car != oldValue { autoBackup.schedule() } } }
+    private(set) var car = Car() {
+        didSet {
+            guard car != oldValue else { return }
+            autoBackup.schedule()
+            planReminders()
+        }
+    }
     private(set) var carPhoto: UIImage? { didSet { if carPhoto != oldValue { autoBackup.schedule() } } }
     private(set) var authorization: CLAuthorizationStatus
     private(set) var isPrecise = true
@@ -42,6 +48,9 @@ final class TripController: NSObject {
     let settings: Settings
     let logbook: Logbook
     let autoBackup: AutoBackup
+    let garage: GarageController
+    let vehicle: VehicleService
+    let parking: ParkingController
     private let store: TripStore
     private let display: LiveTripDisplay
     private let announcer: Announcer
@@ -65,6 +74,9 @@ final class TripController: NSObject {
         self.logbook = logbook
         autoBackup = AutoBackup(store: store, defaults: settings.defaults, logbook: logbook)
         display = LiveTripDisplay(announcer: announcer, logbook: logbook)
+        garage = GarageController(store: store, logbook: logbook)
+        vehicle = VehicleService(folder: store.folder)
+        parking = ParkingController(folder: store.folder)
         authorization = manager.authorizationStatus
         super.init()
         manager.delegate = self
@@ -76,8 +88,11 @@ final class TripController: NSObject {
         logbook.log(active == nil ? "app gestart" : "app gestart met lopende rit")
         logbook.log(Self.describe(authorization))
         autoBackup.content = { [weak self] in
-            self.map { AutoBackup.Content(trips: $0.trips, refuels: $0.refuels, car: $0.car, places: $0.places) }
+            // Zijn de garagegegevens nog niet gelezen, dan is een back-up niet compleet.
+            guard let self, !garage.needsReload else { return nil }
+            return AutoBackup.Content(trips: trips, refuels: refuels, car: car, places: places, garage: garage.data)
         }
+        garage.onChange = { [weak self] in self?.autoBackup.schedule() }
         BreakRelay.handler = { [weak self] paused in
             guard let self, setBreak(paused) else { return false }
             await display.settle()
@@ -120,8 +135,8 @@ final class TripController: NSObject {
 
     /// Wat er naar schatting in de tank zit. Tijdens een rit gaat de ingevulde actieradius voor.
     var fuelEstimate: CarEstimate.Fuel? {
-        if let range = active?.rangeKm { return CarEstimate.fuel(rangeKm: range, refuels: refuels, tankLiters: car.tankLiters) }
-        return CarEstimate.fuel(refuels: refuels, odometer: odometer(active: active?.trip), tankLiters: car.tankLiters)
+        if let range = active?.rangeKm { return CarEstimate.fuel(rangeKm: range, refuels: refuels, tankLiters: car.tankLiters, factory: car.factory) }
+        return CarEstimate.fuel(refuels: refuels, odometer: odometer(active: active?.trip), tankLiters: car.tankLiters, factory: car.factory)
     }
 
     private func odometer(active trip: Trip? = nil) -> Int? {
@@ -141,6 +156,7 @@ final class TripController: NSObject {
         if let range = input.rangeKm { new.setRange(km: range, at: now) }
         new.setStop(km: input.stopKm, name: input.stopName, at: now)
         active = new
+        parking.clear()
         logbook.log("rit gestart")
         beginTracking()
         changed(force: true)
@@ -199,6 +215,7 @@ final class TripController: NSObject {
         // Eerst de rit veilig wegschrijven, daarna pas de lopende rit wissen.
         guard save(trips: updated) else { return false }
         trips = updated
+        parking.tripEnded(trip)
         logbook.log(event)
         close()
         Task { await fillAddresses() }
@@ -389,12 +406,13 @@ final class TripController: NSObject {
 
     /// Schrijft alles behalve de lopende rit naar één bestand om te delen.
     func backupFile() async throws -> URL {
-        let store = store, trips = trips, refuels = refuels, car = car, places = places
+        let store = store, trips = trips, refuels = refuels, car = car, places = places, garageData = garage.data
         return try await Task.detached {
             let now = Date()
-            let data = try store.backup(trips: trips, refuels: refuels, car: car, places: places, at: now).encoded()
+            let data = try store.backup(trips: trips, refuels: refuels, car: car, places: places, garage: garageData, at: now).encoded()
             let file = URL.temporaryDirectory.appending(path: Backup.fileName(at: now, timeZone: .current))
-            try data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            // Met documenten erin is het bestand net zo gevoelig als de documenten zelf.
+            try data.write(to: file, options: [.atomic, garageData.attachmentNames.isEmpty ? .completeFileProtectionUntilFirstUserAuthentication : .completeFileProtection])
             return file
         }.value
     }
@@ -410,7 +428,8 @@ final class TripController: NSObject {
     /// Rekent opnieuw, want sinds de controle kan er een rit zijn bijgekomen. De lopende rit blijft zoals hij is.
     func apply(_ backup: Backup) -> Bool {
         let restore = plan(restoring: backup)
-        guard !needsReload, save({ try store.save(restore: restore, photo: backup.photo) }) else { return false }
+        // De ritten als laatste, net als bij het bewaren daarvan.
+        guard !needsReload, garage.restore(backup), save({ try store.save(restore: restore, photo: backup.photo) }) else { return false }
         trips = restore.trips
         refuels = restore.refuels
         car = restore.car
@@ -423,6 +442,27 @@ final class TripController: NSObject {
 
     private func plan(restoring backup: Backup) -> Backup.Restore {
         backup.restore(into: trips, refuels: refuels, car: car, places: places, existingRoutes: store.existingRoutes())
+    }
+
+    // MARK: - Herinneringen aan APK en onderhoud
+
+    func planReminders() {
+        guard settings.garageReminders else { return }
+        GarageNotifications.schedule(GarageNotifications.plan(car: car, odometer: odometer(), settings: settings, now: Date()))
+    }
+
+    /// Geeft `false` als meldingen voor de app uit staan.
+    @discardableResult
+    func setGarageReminders(_ on: Bool) async -> Bool {
+        guard on else {
+            settings.garageReminders = false
+            GarageNotifications.cancel(settings: settings)
+            return true
+        }
+        guard await testPermission() else { return false }
+        settings.garageReminders = true
+        planReminders()
+        return true
     }
 
     // MARK: - Vaste plekken
@@ -449,6 +489,7 @@ final class TripController: NSObject {
     func save(_ new: Car) {
         guard new != car else { return }
         car = new
+        vehicle.plateChanged(to: new.plate)
         save { try store.save(car: new) }
     }
 
@@ -514,6 +555,10 @@ final class TripController: NSObject {
     func becameActive() {
         logbook.log("app in beeld")
         reloadIfNeeded()
+        garage.reloadIfNeeded()
+        parking.reload()
+        planReminders()
+        Task { await vehicle.checkIfDue(using: self) }
         autoBackup.retryIfNeeded()
         announcer.cancelGPSWarning()
         finishIfParked()
@@ -539,6 +584,7 @@ final class TripController: NSObject {
     func enteredBackground() {
         saveActive()
         autoBackup.flush()
+        planReminders()
     }
 
     // MARK: - Opnemen na een herstart

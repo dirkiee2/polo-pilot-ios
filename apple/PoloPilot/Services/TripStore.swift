@@ -49,10 +49,34 @@ struct TripStore {
         }
     }
 
+    // MARK: - Garage
+
+    private var garageFile: URL { folder.appending(path: "garage.json") }
+    func documentURL(_ name: String) -> URL { folder.appending(path: "documenten/\(name)") }
+
+    func loadGarage() throws -> GarageData { try load(GarageData.self, from: garageFile) ?? GarageData() }
+    func save(garage: GarageData) throws { try write(garage, to: garageFile) }
+
+    /// Een naam uit een back-up mag nooit buiten de map schrijven.
+    static func isSafe(documentName name: String) -> Bool { !name.isEmpty && !name.hasPrefix(".") && !name.contains("/") }
+
+    /// Documenten zijn gevoelig: alleen leesbaar terwijl de iPhone ontgrendeld is.
+    func save(document data: Data, name: String) throws {
+        let file = documentURL(name)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: file, options: [.atomic, .completeFileProtection])
+    }
+
+    func deleteDocument(_ name: String) {
+        guard Self.isSafe(documentName: name) else { return }
+        try? FileManager.default.removeItem(at: documentURL(name))
+    }
+
     // MARK: - Back-up
 
     /// Leest de routes en de foto erbij. Lukt dat lezen niet, dan is er geen halve back-up maar een fout.
-    func backup(trips: [Trip], refuels: [Refuel], car: Car?, places: [KnownPlace] = [], at date: Date) throws -> Backup {
+    func backup(trips: [Trip], refuels: [Refuel], car: Car?, places: [KnownPlace] = [],
+                garage: GarageData = GarageData(), cached: [String: Data] = [:], at date: Date) throws -> Backup {
         var routes: [String: String] = [:]
         for trip in trips {
             let file = routeFile(trip.id)
@@ -61,7 +85,18 @@ struct TripStore {
             routes[trip.id.uuidString] = String(decoding: try Data(contentsOf: file), as: UTF8.self)
         }
         let photo = FileManager.default.fileExists(atPath: photoFile.path) ? try Data(contentsOf: photoFile) : nil
-        return Backup(createdAt: date, trips: trips, refuels: refuels, car: car, routes: routes, photo: photo, places: places)
+        // Een bijlage verandert nooit, dus wat al in de vorige back-up staat hoeft niet opnieuw gelezen.
+        // Dat moet ook: op de achtergrond is een vergrendeld document niet te lezen.
+        var documents: [String: Data] = [:]
+        for name in garage.attachmentNames where Self.isSafe(documentName: name) {
+            if let data = cached[name] {
+                documents[name] = data
+            } else if FileManager.default.fileExists(atPath: documentURL(name).path) {
+                documents[name] = try Data(contentsOf: documentURL(name))
+            }
+        }
+        return Backup(createdAt: date, trips: trips, refuels: refuels, car: car, routes: routes, photo: photo, places: places,
+                      garage: garage.isEmpty ? nil : garage, documents: documents.isEmpty ? nil : documents)
     }
 
     /// Volgorde: eerst alles wat bij een rit hoort, als laatste de ritten zelf.

@@ -6,8 +6,11 @@ enum LogRoute: Hashable {
     case trip(UUID), check, review
 }
 
+enum LogSection: Hashable { case trips, stats }
+
 struct LogScreen: View {
     @Environment(TripController.self) private var controller
+    @Binding var section: LogSection
     @State private var tripToDelete: Trip?
     @State private var path: [LogRoute] = []
     @State private var showsAdd = false
@@ -16,44 +19,20 @@ struct LogScreen: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            List {
-                reviewRow
-                if issueCount > 0 {
-                    NavigationLink(value: LogRoute.check) {
-                        Label(issueCount == 1 ? "1 kilometerstand sluit niet aan" : "\(issueCount) kilometerstanden sluiten niet aan",
-                              systemImage: "exclamationmark.triangle.fill")
-                            .font(.subheadline).foregroundStyle(Color.warning)
-                    }
-                }
-                if !controller.trips.isEmpty {
-                    Section {
-                        LabeledContent("Zakelijk", value: total(.business))
-                        LabeledContent("Privé", value: total(.personal))
-                    } header: {
-                        Text("Dit jaar")
-                    }
-                }
-                ForEach(months, id: \.start) { month in
-                    Section {
-                        ForEach(month.trips) { trip in
-                            NavigationLink(value: LogRoute.trip(trip.id)) { TripRow(trip: trip) }
-                                .swipeActions {
-                                    Button("Verwijder", systemImage: "trash") { tripToDelete = trip }.tint(.red)
-                                }
-                        }
-                    } header: {
-                        HStack {
-                            Text(month.start.formatted(Date.FormatStyle(locale: Locale(identifier: "nl_NL")).month(.wide).year()))
-                            Spacer()
-                            Text("\(Dutch.number(month.trips.reduce(0) { $0 + $1.distanceKm })) km").monospacedDigit()
-                        }
-                    }
+            Group {
+                switch section {
+                case .trips: tripList
+                case .stats: StatsScreen()
                 }
             }
-            .overlay {
-                if controller.trips.isEmpty {
-                    ContentUnavailableView("Nog geen ritten", systemImage: "road.lanes", description: Text("Een afgeronde rit staat hier vanzelf."))
+            .safeAreaBar(edge: .top) {
+                Picker("Onderdeel", selection: $section) {
+                    Text("Ritten").tag(LogSection.trips)
+                    Text("Statistiek").tag(LogSection.stats)
                 }
+                .pickerStyle(.segmented)
+                .padding(.horizontal)
+                .padding(.bottom, 8)
             }
             .navigationTitle("Ritten")
             .navigationDestination(for: LogRoute.self) { route in
@@ -64,25 +43,6 @@ struct LogScreen: View {
                     // Na splitsen verandert de eindtijd. Dan beginnen de invoervelden en de kaart opnieuw.
                     if let trip = controller.trips.first(where: { $0.id == id }) { TripDetail(trip: trip).id(trip.endedAt) }
                 }
-            }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Voeg een rit toe", systemImage: "plus") { showsAdd = true }
-                }
-                if !controller.trips.isEmpty {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        ShareLink(item: CSVFile(name: "Ritten Polo Pilot", text: TripExport.csv(controller.trips)), preview: SharePreview("Ritten Polo Pilot")) {
-                            Label("Exporteer als CSV", systemImage: "square.and.arrow.up")
-                        }
-                    }
-                }
-            }
-            .sheet(isPresented: $showsAdd) { AddTripSheet() }
-            .alert("Rit verwijderen?", isPresented: Binding(get: { tripToDelete != nil }, set: { if !$0 { tripToDelete = nil } }), presenting: tripToDelete) { trip in
-                Button("Verwijder", role: .destructive) { controller.delete(trip) }
-                Button("Annuleer", role: .cancel) {}
-            } message: { trip in
-                Text("De rit van \(Dutch.day(trip.startedAt)) verdwijnt uit je registratie.")
             }
         }
         .onChange(of: controller.trips, initial: true) {
@@ -104,6 +64,67 @@ struct LogScreen: View {
             }
         }
         #endif
+    }
+
+    private var tripList: some View {
+        List {
+            reviewRow
+            if issueCount > 0 {
+                NavigationLink(value: LogRoute.check) {
+                    Label(issueCount == 1 ? "1 kilometerstand sluit niet aan" : "\(issueCount) kilometerstanden sluiten niet aan",
+                          systemImage: "exclamationmark.triangle.fill")
+                        .font(.subheadline).foregroundStyle(Color.warning)
+                }
+            }
+            if !controller.trips.isEmpty {
+                Section {
+                    LabeledContent("Zakelijk", value: total(.business))
+                    LabeledContent("Privé", value: total(.personal))
+                } header: {
+                    Text("Dit jaar")
+                }
+            }
+            ForEach(months, id: \.start) { month in
+                Section {
+                    ForEach(month.trips) { trip in
+                        NavigationLink(value: LogRoute.trip(trip.id)) { TripRow(trip: trip) }
+                            .swipeActions {
+                                Button("Verwijder", systemImage: "trash") { tripToDelete = trip }.tint(.red)
+                            }
+                    }
+                } header: {
+                    HStack {
+                        Text(month.start.formatted(Date.FormatStyle(locale: Locale(identifier: "nl_NL")).month(.wide).year()))
+                        Spacer()
+                        Text("\(Dutch.number(month.trips.reduce(0) { $0 + $1.distanceKm })) km").monospacedDigit()
+                    }
+                }
+            }
+        }
+        .overlay {
+            if controller.trips.isEmpty {
+                ContentUnavailableView("Nog geen ritten", systemImage: "road.lanes", description: Text("Een afgeronde rit staat hier vanzelf."))
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Voeg een rit toe", systemImage: "plus") { showsAdd = true }
+            }
+            if !controller.trips.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    ShareLink(item: CSVFile(name: "Ritten Polo Pilot", text: TripExport.csv(controller.trips)), preview: SharePreview("Ritten Polo Pilot")) {
+                        Label("Exporteer als CSV", systemImage: "square.and.arrow.up")
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $showsAdd) { AddTripSheet() }
+        .alert("Rit verwijderen?", isPresented: Binding(get: { tripToDelete != nil }, set: { if !$0 { tripToDelete = nil } }), presenting: tripToDelete) { trip in
+            Button("Verwijder", role: .destructive) { controller.delete(trip) }
+            Button("Annuleer", role: .cancel) {}
+        } message: { trip in
+            Text("De rit van \(Dutch.day(trip.startedAt)) verdwijnt uit je registratie.")
+        }
     }
 
     @ViewBuilder private var reviewRow: some View {

@@ -13,6 +13,7 @@ final class AutoBackup {
         var refuels: [Refuel]
         var car: Car
         var places: [KnownPlace]
+        var garage = GarageData()
     }
 
     private(set) var folderName: String?
@@ -129,7 +130,7 @@ final class AutoBackup {
         case BackupError.newerVersion:
             failure = "De back-up in deze map komt uit een nieuwere versie. Werk de app eerst bij."
         case BackupFiles.Refusal.wouldEmpty:
-            failure = "Niet bijgewerkt: de back-up heeft ritten of tankbeurten en de app nu niet. De oude blijft bewaard."
+            failure = "Niet bijgewerkt: de back-up heeft ritten, tankbeurten of garagegegevens die de app nu niet heeft. De oude blijft bewaard."
         default:
             failure = "De back-up schrijven lukt niet. Kies de map opnieuw als dit zo blijft."
         }
@@ -174,25 +175,30 @@ enum BackupFiles {
         defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
         let renewed = isStale ? try? folder.bookmarkData(options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil) : nil
 
-        let data = try store.backup(trips: content.trips, refuels: content.refuels, car: content.car,
-                                    places: content.places, at: date).encoded()
         let file = folder.appending(path: name)
+        var existing: Data?, old: Backup?
         if FileManager.default.fileExists(atPath: file.path) {
-            let existing = try coordinatedRead(file)
+            let found = try coordinatedRead(file)
+            existing = found
             do {
-                let old = try Backup.decode(existing)
-                guard !(content.trips.isEmpty && !old.trips.isEmpty), !(content.refuels.isEmpty && !old.refuels.isEmpty) else {
-                    throw Refusal.wouldEmpty
-                }
-                // Zonder wijziging blijft de vorige versie de echte vorige.
-                if old.trips != content.trips || old.refuels != content.refuels || old.car != content.car
-                    || (old.places ?? []) != content.places {
-                    try coordinatedWrite(existing, to: folder.appending(path: previousName))
-                }
+                old = try Backup.decode(found)
             } catch BackupError.unreadable {
                 // Kapot bestand apart zetten. De vorige goede versie blijft staan.
-                try coordinatedWrite(existing, to: folder.appending(path: "PoloPilot-back-up-onleesbaar-\(Int(date.timeIntervalSince1970)).json"))
+                try coordinatedWrite(found, to: folder.appending(path: "PoloPilot-back-up-onleesbaar-\(Int(date.timeIntervalSince1970)).json"))
             }
+        }
+        if let old {
+            guard !(content.trips.isEmpty && !old.trips.isEmpty), !(content.refuels.isEmpty && !old.refuels.isEmpty),
+                  !(content.garage.isEmpty && old.garage != nil) else {
+                throw Refusal.wouldEmpty
+            }
+        }
+        let data = try store.backup(trips: content.trips, refuels: content.refuels, car: content.car, places: content.places,
+                                    garage: content.garage, cached: old?.documents ?? [:], at: date).encoded()
+        // Zonder wijziging blijft de vorige versie de echte vorige.
+        if let existing, let old, old.trips != content.trips || old.refuels != content.refuels || old.car != content.car
+            || (old.places ?? []) != content.places || (old.garage ?? GarageData()) != content.garage {
+            try coordinatedWrite(existing, to: folder.appending(path: previousName))
         }
         try coordinatedWrite(data, to: file)
         return renewed

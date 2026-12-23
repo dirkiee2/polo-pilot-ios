@@ -1,3 +1,4 @@
+import PoloCore
 import UserNotifications
 
 extension TripController: UNUserNotificationCenterDelegate {
@@ -9,11 +10,12 @@ extension TripController: UNUserNotificationCenterDelegate {
         UNUserNotificationCenter.current().delegate = self
     }
 
-    /// Alleen de testmelding verschijnt ook met de app in beeld.
+    /// De testmelding en de herinneringen uit de garage, van de RDW en over parkeren verschijnen ook met de app in beeld.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                             withCompletionHandler completionHandler: @escaping @Sendable (UNNotificationPresentationOptions) -> Void) {
-        let isTest = notification.request.identifier == Announcer.testID
-        completionHandler(isTest ? [.banner, .sound] : [])
+        let id = notification.request.identifier
+        let isReminder = id.hasPrefix(GarageReminders.idPrefix) || id.hasPrefix("parkeren") || id.hasPrefix("rdw")
+        completionHandler(id == Announcer.testID || isReminder ? [.banner, .sound] : [])
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,

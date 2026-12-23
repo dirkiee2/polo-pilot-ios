@@ -257,12 +257,14 @@ struct Tile: View {
     let title: String
     let value: String
     let caption: String
+    var status: DueStatus?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.white.opacity(0.8))
             Text(value).font(.title.bold()).monospacedDigit().contentTransition(.numericText())
             Text(caption).font(.caption).foregroundStyle(.white.opacity(0.75))
+            if let status { StatusLabel(status: status) }
         }
         .lineLimit(1)
         .minimumScaleFactor(0.6)

@@ -45,6 +45,7 @@ targets:
         BuildDate: $(BUILD_DATE)
         ITSAppUsesNonExemptEncryption: false
         LSRequiresIPhoneOS: true
+        NSFaceIDUsageDescription: Polo Pilot vraagt Face ID voordat je polis en documenten zichtbaar zijn.
         NSLocationWhenInUseUsageDescription: Polo Pilot telt tijdens een rit je kilometers, ook bij een vergrendeld scherm, en zoekt op verzoek tankstations in de buurt.
         NSLocationAlwaysAndWhenInUseUsageDescription: Met Altijd kan Polo Pilot na een herstart weer opnemen terwijl een rit loopt, en zo je kilometers compleet houden.
         NSSupportsLiveActivities: true

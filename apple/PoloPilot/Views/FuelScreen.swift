@@ -54,14 +54,14 @@ struct FuelScreen: View {
                         }
                     }
                 }
-                DetourSection(input: $calculator)
+                DetourSection(input: $calculator, usesFactory: ownConsumption == nil && controller.car.factory != nil)
             }
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Tanken")
             .sheet(isPresented: $addsRefuel) { RefuelSheet() }
         }
         .onAppear {
-            calculator.prefill(consumption: FuelLog.average(FuelLog.consumption(controller.refuels)),
+            calculator.prefill(consumption: ownConsumption ?? controller.car.factory,
                                liters: CarEstimate.litersToFill(fuel: controller.fuelEstimate, tankLiters: controller.car.tankLiters))
         }
         #if DEBUG
@@ -74,6 +74,8 @@ struct FuelScreen: View {
         }
         #endif
     }
+
+    private var ownConsumption: Double? { FuelLog.average(FuelLog.consumption(controller.refuels)) }
 
     private func use(_ station: FuelStation) {
         if let price = station.price { calculator.detour = Dutch.number(price, decimals: 3) }
@@ -145,6 +147,8 @@ struct DetourInput {
 
 private struct DetourSection: View {
     @Binding var input: DetourInput
+    /// Het vooraf ingevulde verbruik komt van de RDW en niet van je eigen tankbeurten.
+    let usesFactory: Bool
 
     var body: some View {
         Section {
@@ -158,7 +162,10 @@ private struct DetourSection: View {
         } header: {
             Text("Loont omrijden?")
         } footer: {
-            Text("Vergelijk dezelfde benzinesoort. Tel de kilometers heen en terug naar je route.")
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Vergelijk dezelfde benzinesoort. Tel de kilometers heen en terug naar je route.")
+                if usesFactory, !input.typedConsumption { Text("Het verbruik is een schatting volgens fabrieksopgave.") }
+            }
         }
     }
 }

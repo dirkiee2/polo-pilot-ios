@@ -31,8 +31,16 @@ public struct Car: Codable, Equatable, Sendable {
     public var inspectionDue: Date?
     public var hasRecall = false
     public var serviceKm: Int?
+    /// De volgende beurt op datum, naast of in plaats van kilometers.
+    public var serviceDate: Date?
+    /// Fabrieksopgave van de RDW (WLTP, l/100 km), met het kenteken waarvoor die geldt.
+    public var factoryConsumption: Double?
+    public var factoryPlate: String?
 
     public init() {}
+
+    /// De fabrieksopgave, maar alleen zolang het kenteken niet is gewijzigd.
+    public var factory: Double? { factoryPlate == LicensePlate.normalized(plate) ? factoryConsumption : nil }
 
     /// Ontbrekende velden krijgen de standaardwaarde, zodat een ouder bestand leesbaar blijft.
     /// Zet elk nieuw veld ook hier, anders wordt het niet gelezen.
@@ -45,6 +53,9 @@ public struct Car: Codable, Equatable, Sendable {
         inspectionDue = try values.decodeIfPresent(Date.self, forKey: .inspectionDue)
         hasRecall = try values.decodeIfPresent(Bool.self, forKey: .hasRecall) ?? hasRecall
         serviceKm = try values.decodeIfPresent(Int.self, forKey: .serviceKm)
+        serviceDate = try values.decodeIfPresent(Date.self, forKey: .serviceDate)
+        factoryConsumption = try values.decodeIfPresent(Double.self, forKey: .factoryConsumption)
+        factoryPlate = try values.decodeIfPresent(String.self, forKey: .factoryPlate)
     }
 }
 
@@ -65,21 +76,13 @@ public struct VehicleRecord: Equatable, Sendable {
         try JSONDecoder().decode([Row].self, from: data).first.map { row in
             let words = [row.merk, row.handelsbenaming].compactMap { $0?.capitalized }
             return VehicleRecord(model: words.joined(separator: " "), color: row.eerste_kleur?.lowercased(),
-                                 inspectionDue: row.vervaldatum_apk.flatMap(date), hasRecall: row.openstaande_terugroepactie_indicator == "Ja")
+                                 inspectionDue: RDW.date(row.vervaldatum_apk), hasRecall: row.openstaande_terugroepactie_indicator == "Ja")
         }
     }
 
     private struct Row: Decodable {
         var merk: String?, handelsbenaming: String?, eerste_kleur: String?, vervaldatum_apk: String?
         var openstaande_terugroepactie_indicator: String?
-    }
-
-    /// Midden op de dag, zodat de datum in elke tijdzone hier dezelfde blijft.
-    private static func date(_ text: String) -> Date? {
-        guard text.count == 8, let number = Int(text) else { return nil }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Europe/Amsterdam") ?? .current
-        return calendar.date(from: DateComponents(year: number / 10_000, month: number / 100 % 100, day: number % 100, hour: 12))
     }
 }
 
@@ -110,24 +113,29 @@ public enum CarEstimate {
         /// Tussen 0 en 1.
         public var level: Double
         public var rangeKm: Double
+        /// Gerekend met de fabrieksopgave, omdat er nog geen eigen verbruik is.
+        public var isFactory = false
     }
 
     /// Rekent vanaf de laatste volle tank met kilometerstand, met je eigen gemiddelde verbruik.
-    public static func fuel(refuels: [Refuel], odometer: Int?, tankLiters: Double) -> Fuel? {
+    /// Zonder eigen verbruik uit volle tanken geldt de fabrieksopgave als startschatting.
+    public static func fuel(refuels: [Refuel], odometer: Int?, tankLiters: Double, factory: Double? = nil) -> Fuel? {
         let sorted = refuels.sorted { $0.date < $1.date }
-        guard let odometer, tankLiters > 0, let average = FuelLog.average(FuelLog.consumption(refuels)),
+        let own = FuelLog.average(FuelLog.consumption(refuels))
+        guard let odometer, tankLiters > 0, let average = own ?? factory, average > 0,
               let index = sorted.lastIndex(where: { $0.isFull && $0.odometer != nil }), let full = sorted[index].odometer,
               odometer >= full, !sorted[(index + 1)...].contains(where: \.missedPrevious) else { return nil }
         let added = sorted[(index + 1)...].reduce(0) { $0 + $1.liters }
         let liters = min(tankLiters, max(0, tankLiters + added - Double(odometer - full) * average / 100))
-        return Fuel(liters: liters, level: liters / tankLiters, rangeKm: liters / average * 100)
+        return Fuel(liters: liters, level: liters / tankLiters, rangeKm: liters / average * 100, isFactory: own == nil)
     }
 
     /// Onderweg: van het bereik op het dashboard terug naar liters. `nil` zolang je verbruik onbekend is.
-    public static func fuel(rangeKm: Double, refuels: [Refuel], tankLiters: Double) -> Fuel? {
-        guard tankLiters > 0, let average = FuelLog.average(FuelLog.consumption(refuels)) else { return nil }
+    public static func fuel(rangeKm: Double, refuels: [Refuel], tankLiters: Double, factory: Double? = nil) -> Fuel? {
+        let own = FuelLog.average(FuelLog.consumption(refuels))
+        guard tankLiters > 0, let average = own ?? factory, average > 0 else { return nil }
         let liters = min(tankLiters, max(0, rangeKm) * average / 100)
-        return Fuel(liters: liters, level: liters / tankLiters, rangeKm: max(0, rangeKm))
+        return Fuel(liters: liters, level: liters / tankLiters, rangeKm: max(0, rangeKm), isFactory: own == nil)
     }
 
     /// Wat er nog in de tank past. Is dat onbekend of minder dan 5 liter, dan geldt een gewone tankbeurt van 30 liter.

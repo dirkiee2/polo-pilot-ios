@@ -59,15 +59,15 @@ Ook melden gebruikers dat CarPlay-automatiseringen sinds iOS 26 soms niet afgaan
 **Klaar als:** twee weken dagelijks gebruik zonder gemiste rit en zonder rit die door een tankstop is gesplitst.
 
 ## Fase 3: garage
-- [ ] **Tab Garage.** Statistiek verhuist naar *Ritten*, zodat het bij vijf tabs blijft.
-- [ ] **Voertuigkaart van de RDW:** massa, trekgewicht, verzekerd, emissieklasse en WLTP-verbruik als startschatting.
-- [ ] **Terugroepacties met uitleg:** het defect, de gevolgen, het herstel en de status.
-- [ ] **Onderhoudslogboek:** beurten, APK, banden met profieldiepte, reparaties en facturen als foto of PDF.
-- [ ] **Kosten:** vaste lasten, tol en vignetten, met totaal per maand en per kilometer.
-- [ ] **Meldingen:** APK 60 en 30 dagen vooraf, onderhoud op kilometers én tijd, en een maandelijkse RDW-controle als je die aanzet.
-- [ ] **Handschoenenkastje:** bandenspanning normaal en beladen, oliesoort, pechhulp met belknop, en documenten achter Face ID.
-- [ ] **Parkeren:** etage, vak, foto, timer en minikaart op het beginscherm.
-- [ ] **Reischecklist per land:** vignet, milieusticker, winterbanden en verplichte spullen, met datum van controle en link naar de officiële bron.
+- [x] **Tab Garage.** Statistiek verhuist naar *Ritten*, zodat het bij vijf tabs blijft.
+- [x] **Voertuigkaart van de RDW:** massa, trekgewicht, verzekerd, emissieklasse en WLTP-verbruik als startschatting.
+- [x] **Terugroepacties met uitleg:** het defect, de gevolgen, het herstel en de status.
+- [x] **Onderhoudslogboek:** beurten, APK, banden met profieldiepte, reparaties en facturen als foto of PDF.
+- [x] **Kosten:** vaste lasten, tol en vignetten, met totaal per maand en per kilometer.
+- [x] **Meldingen:** APK 60 en 30 dagen vooraf, onderhoud op kilometers én tijd, en een maandelijkse RDW-controle als je die aanzet.
+- [x] **Handschoenenkastje:** bandenspanning normaal en beladen, oliesoort, pechhulp met belknop, en documenten achter Face ID.
+- [x] **Parkeren:** etage, vak, foto, timer en minikaart op het beginscherm.
+- [x] **Reischecklist per land:** vignet, milieusticker, winterbanden en verplichte spullen, met datum van controle en link naar de officiële bron.
 
 **Klaar als:** de eerstvolgende APK, beurt en maandkosten kloppen met je papieren.
 
@@ -79,7 +79,7 @@ Ook melden gebruikers dat CarPlay-automatiseringen sinds iOS 26 soms niet afgaan
 - [ ] **Widgets en knoppen:** middelgroot en groot, toegangsscherm en Bedieningspaneel.
 - [ ] **Eén stijl:** de kaarten van het beginscherm ook in Rit, Ritten, Tanken en Instellingen.
 - [ ] **Thema:** donker, licht of systeem. De Polo krijgt een eigen versie voor een lichte achtergrond.
-- [ ] **Kleur met tekst** op onderhoudstegels, die doorklikken naar het detail.
+- [x] **Kleur met tekst** op onderhoudstegels, die doorklikken naar het detail.
 - [ ] **Snelheid:** vereenvoudigde lijn op minikaarten en bewaarde uitkomsten van zware berekeningen. Eerst meten met een jaar aan ritten.
 
 **Klaar als:** een jaar testdata soepel scrolt en het rapport alle verplichte velden bevat.

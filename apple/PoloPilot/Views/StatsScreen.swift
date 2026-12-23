@@ -2,6 +2,7 @@ import Charts
 import PoloCore
 import SwiftUI
 
+/// Onderdeel van het tabblad Ritten, dus zonder eigen NavigationStack.
 struct StatsScreen: View {
     @Environment(TripController.self) private var controller
     @State private var period = StatsPeriod.month
@@ -17,43 +18,40 @@ struct StatsScreen: View {
     var body: some View {
         let interval = period.interval(offset: offset, now: Date(), calendar: calendar)
         let stats = Statistics(trips: controller.trips, refuels: controller.refuels, interval: interval, step: period.step, calendar: calendar)
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Picker("Periode", selection: $period) {
-                        ForEach(StatsPeriod.allCases, id: \.self) { Text($0.label) }
-                    }
-                    .pickerStyle(.segmented)
-                    if let interval { stepper(interval) }
-                    distance(stats, interval)
-                    grid {
-                        Tile(title: "Ritten", value: "\(stats.tripCount)", caption: "Langste \(Dutch.number(stats.longestKm)) km")
-                        Tile(title: "Rijtijd", value: Dutch.duration(stats.drivingSeconds), caption: "Zonder pauzes")
-                        Tile(title: "Gemiddeld", value: stats.averageSpeed.map { "\(Dutch.number($0)) km/u" } ?? "–", caption: "Tijdens het rijden")
-                        Tile(title: "Zakelijk", value: "\(Dutch.number(stats.businessKm)) km", caption: "Privé \(Dutch.number(stats.personalKm)) km")
-                    }
-                    Text("Brandstof").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                    grid {
-                        Tile(title: "Verbruik", value: stats.consumption.map { Dutch.number($0, decimals: 1) } ?? "–",
-                             caption: stats.consumption == nil ? "Na twee volle tanks" : "Liter per 100 km")
-                        Tile(title: "Per kilometer", value: stats.costPerKm.map { Dutch.euro($0) } ?? "–", caption: "Alleen brandstof")
-                        Tile(title: "Betaald", value: stats.refuelCount == 0 ? "–" : Dutch.euro(stats.paid),
-                             caption: stats.paidIsIncomplete ? "Niet elk bedrag bekend" : "Aan de pomp")
-                        Tile(title: "Getankt", value: "\(Dutch.number(stats.liters, decimals: 1)) l", caption: "\(stats.refuelCount) keer")
-                    }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Picker("Periode", selection: $period) {
+                    ForEach(StatsPeriod.allCases, id: \.self) { Text($0.label) }
                 }
-                .padding()
+                .pickerStyle(.segmented)
+                if let interval { stepper(interval) }
+                distance(stats, interval)
+                grid {
+                    Tile(title: "Ritten", value: "\(stats.tripCount)", caption: "Langste \(Dutch.number(stats.longestKm)) km")
+                    Tile(title: "Rijtijd", value: Dutch.duration(stats.drivingSeconds), caption: "Zonder pauzes")
+                    Tile(title: "Gemiddeld", value: stats.averageSpeed.map { "\(Dutch.number($0)) km/u" } ?? "–", caption: "Tijdens het rijden")
+                    Tile(title: "Zakelijk", value: "\(Dutch.number(stats.businessKm)) km", caption: "Privé \(Dutch.number(stats.personalKm)) km")
+                }
+                Text("Brandstof").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                grid {
+                    Tile(title: "Verbruik", value: stats.consumption.map { Dutch.number($0, decimals: 1) } ?? "–",
+                         caption: stats.consumption == nil ? "Na twee volle tanks" : "Liter per 100 km")
+                    Tile(title: "Per kilometer", value: stats.costPerKm.map { Dutch.euro($0) } ?? "–", caption: "Alleen brandstof")
+                    Tile(title: "Betaald", value: stats.refuelCount == 0 ? "–" : Dutch.euro(stats.paid),
+                         caption: stats.paidIsIncomplete ? "Niet elk bedrag bekend" : "Aan de pomp")
+                    Tile(title: "Getankt", value: "\(Dutch.number(stats.liters, decimals: 1)) l", caption: "\(stats.refuelCount) keer")
+                }
             }
-            .background(Color.night)
-            .navigationTitle("Statistiek")
-            .onChange(of: period) {
-                offset = 0
-                selected = nil
-            }
-            .onChange(of: offset) { selected = nil }
-            .animation(.snappy, value: period)
-            .animation(.snappy, value: offset)
+            .padding()
         }
+        .background(Color.night)
+        .onChange(of: period) {
+            offset = 0
+            selected = nil
+        }
+        .onChange(of: offset) { selected = nil }
+        .animation(.snappy, value: period)
+        .animation(.snappy, value: offset)
     }
 
     private func grid(@ViewBuilder _ content: () -> some View) -> some View {

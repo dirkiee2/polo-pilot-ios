@@ -49,6 +49,10 @@ struct CarSettings: View {
                     DatePicker("APK geldig tot", selection: Binding(get: { due }, set: { car.inspectionDue = $0 }), displayedComponents: .date)
                 }
                 NumberField(title: "Volgende beurt bij", text: $service, unit: "km", whole: true)
+                Toggle("Datum volgende beurt bekend", isOn: Binding(get: { car.serviceDate != nil }, set: { car.serviceDate = $0 ? car.serviceDate ?? Date() : nil }))
+                if let date = car.serviceDate {
+                    DatePicker("Volgende beurt op", selection: Binding(get: { date }, set: { car.serviceDate = $0 }), displayedComponents: .date)
+                }
             } header: {
                 Text("Onderhoud")
             } footer: {
