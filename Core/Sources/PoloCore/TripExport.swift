@@ -28,7 +28,26 @@ public enum TripExport {
                 trip.note,
             ]
         }
-        return "\u{FEFF}" + ([header] + rows).map { $0.map(escape).joined(separator: ";") }.joined(separator: "\r\n") + "\r\n"
+        return document([header] + rows)
+    }
+
+    /// Tankbeurten als CSV, met het verbruik sinds de vorige volle tank.
+    public static func csv(_ refuels: [Refuel], timeZone: TimeZone = .current) -> String {
+        let usage = Dictionary(uniqueKeysWithValues: FuelLog.consumption(refuels).map { ($0.id, $0.per100) })
+        let rows = refuels.sorted { $0.date < $1.date }.map { refuel -> [String] in
+            [
+                Dutch.format(refuel.date, "yyyy-MM-dd", timeZone), Dutch.clock(refuel.date, timeZone: timeZone), refuel.station,
+                refuel.place?.address ?? "", refuel.odometer.map(String.init) ?? "", plain(refuel.liters, 2),
+                refuel.total.map { plain($0, 2) } ?? "", refuel.pricePerLiter.map { plain($0, 3) } ?? "",
+                refuel.isFull ? "ja" : "nee", usage[refuel.id].map { plain($0, 1) } ?? "",
+            ]
+        }
+        let header = ["Datum", "Tijd", "Tankstation", "Adres", "Kilometerstand", "Liters", "Bedrag", "Literprijs", "Volle tank", "Verbruik (l/100 km)"]
+        return document([header] + rows)
+    }
+
+    private static func document(_ rows: [[String]]) -> String {
+        "\u{FEFF}" + rows.map { $0.map(escape).joined(separator: ";") }.joined(separator: "\r\n") + "\r\n"
     }
 
     static func text(_ place: Place) -> String {

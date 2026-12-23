@@ -11,7 +11,7 @@ xcrun simctl status_bar "$DEVICE" override --time "9:41" --batteryState charged 
 xcrun simctl uninstall "$DEVICE" "$ID" || true
 xcrun simctl install "$DEVICE" "$APP"
 xcrun simctl privacy "$DEVICE" grant location "$ID"
-for screen in start rit waarschuwing pauze ritten tanken instellingen; do
+for screen in start rit waarschuwing pauze ritten kaart statistiek tanken getankt instellingen; do
   xcrun simctl terminate "$DEVICE" "$ID" 2>/dev/null || true
   xcrun simctl launch "$DEVICE" "$ID" -demo "$screen"
   sleep 5
@@ -31,6 +31,9 @@ METERS=$(python3 -c 'import json,sys; print(int(json.load(open(sys.argv[1]))["tr
 echo "Opgeslagen afstand na ongeveer 80 s op 50 m/s: $METERS m"
 # Alleen de voorgrond is hooguit 1500 m. Meer bewijst dat de achtergrondopname doorliep.
 [ "$METERS" -gt 2500 ] && [ "$METERS" -lt 6000 ] || { echo "::error::Onverwachte afstand: $METERS m"; exit 1; }
+LINES=$(grep -c , "$FOLDER"/Library/Application\ Support/PoloPilot/routes/*.csv | tail -1 | sed 's/.*://')
+echo "Opgeslagen routepunten: $LINES"
+[ "$LINES" -ge 10 ] || { echo "::error::De route is niet goed opgeslagen"; exit 1; }
 # De laatste start moet nog draaien, anders is de app gecrasht.
 RUNNING=$(xcrun simctl spawn "$DEVICE" launchctl list)
 grep -q "$ID" <<<"$RUNNING" || { echo "::error::De app draait niet meer"; exit 1; }

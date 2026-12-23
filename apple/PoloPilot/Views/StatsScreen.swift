@@ -1,0 +1,140 @@
+import Charts
+import PoloCore
+import SwiftUI
+
+struct StatsScreen: View {
+    @Environment(TripController.self) private var controller
+    @State private var period = StatsPeriod.month
+    @State private var offset = 0
+    @State private var selected: Date?
+
+    private var calendar: Calendar {
+        var calendar = Calendar.current
+        calendar.locale = Locale(identifier: "nl_NL")
+        return calendar
+    }
+
+    var body: some View {
+        let interval = period.interval(offset: offset, now: Date(), calendar: calendar)
+        let stats = Statistics(trips: controller.trips, refuels: controller.refuels, interval: interval, step: period.step, calendar: calendar)
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Picker("Periode", selection: $period) {
+                        ForEach(StatsPeriod.allCases, id: \.self) { Text($0.label) }
+                    }
+                    .pickerStyle(.segmented)
+                    if let interval { stepper(interval) }
+                    distance(stats, interval)
+                    grid {
+                        Tile(title: "Ritten", value: "\(stats.tripCount)", caption: "Langste \(Dutch.number(stats.longestKm)) km")
+                        Tile(title: "Rijtijd", value: Dutch.duration(stats.drivingSeconds), caption: "Zonder pauzes")
+                        Tile(title: "Gemiddeld", value: stats.averageSpeed.map { "\(Dutch.number($0)) km/u" } ?? "–", caption: "Tijdens het rijden")
+                        Tile(title: "Zakelijk", value: "\(Dutch.number(stats.businessKm)) km", caption: "Privé \(Dutch.number(stats.personalKm)) km")
+                    }
+                    Text("Brandstof").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                    grid {
+                        Tile(title: "Verbruik", value: stats.consumption.map { Dutch.number($0, decimals: 1) } ?? "–",
+                             caption: stats.consumption == nil ? "Na twee volle tanks" : "Liter per 100 km")
+                        Tile(title: "Per kilometer", value: stats.costPerKm.map { Dutch.euro($0) } ?? "–", caption: "Alleen brandstof")
+                        Tile(title: "Betaald", value: stats.refuelCount == 0 ? "–" : Dutch.euro(stats.paid),
+                             caption: stats.paidIsIncomplete ? "Niet elk bedrag bekend" : "Aan de pomp")
+                        Tile(title: "Getankt", value: "\(Dutch.number(stats.liters, decimals: 1)) l", caption: "\(stats.refuelCount) keer")
+                    }
+                }
+                .padding()
+            }
+            .background(Color.night)
+            .navigationTitle("Statistiek")
+            .onChange(of: period) {
+                offset = 0
+                selected = nil
+            }
+            .onChange(of: offset) { selected = nil }
+        }
+    }
+
+    private func grid(@ViewBuilder _ content: () -> some View) -> some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible())], spacing: 16, content: content)
+    }
+
+    private func stepper(_ interval: DateInterval) -> some View {
+        HStack {
+            Button("Vorige periode", systemImage: "chevron.left") { offset -= 1 }
+            Spacer()
+            Text(interval.start.formatted(title)).font(.headline)
+            Spacer()
+            Button("Volgende periode", systemImage: "chevron.right") { offset += 1 }.disabled(offset == 0)
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.bordered)
+        .controlSize(.large)
+    }
+
+    private var title: Date.FormatStyle {
+        let style = Date.FormatStyle(locale: Locale(identifier: "nl_NL"), calendar: calendar)
+        return period == .month ? style.month(.wide).year() : style.year()
+    }
+
+    private func distance(_ stats: Statistics, _ interval: DateInterval?) -> some View {
+        let bar = selected.flatMap { calendar.dateInterval(of: period.step, for: $0)?.start }
+        let picked = bar.map { start in stats.bars.filter { $0.start == start }.reduce(0) { $0 + $1.km } }
+        return VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(Dutch.number(picked ?? stats.km)) km").font(.largeTitle.bold()).monospacedDigit()
+                Text(bar.map(caption) ?? "Gereden").font(.subheadline).foregroundStyle(.white.opacity(0.8))
+            }
+            .accessibilityElement(children: .combine)
+            if stats.bars.isEmpty {
+                Text("Geen ritten in deze periode.").font(.subheadline).frame(maxWidth: .infinity, minHeight: 120)
+            } else {
+                chart(stats, interval, highlighted: bar)
+            }
+        }
+        .padding(16)
+        .background(Color.white.opacity(0.08), in: .rect(cornerRadius: 20))
+    }
+
+    @ViewBuilder
+    private func chart(_ stats: Statistics, _ interval: DateInterval?, highlighted: Date?) -> some View {
+        let chart = Chart(stats.bars) { bar in
+            BarMark(x: .value("Periode", bar.start, unit: period.step, calendar: calendar), y: .value("Kilometers", bar.km))
+                .foregroundStyle(by: .value("Soort", bar.purpose.label))
+                .cornerRadius(3)
+                .opacity(highlighted == nil || highlighted == bar.start ? 1 : 0.4)
+        }
+        .chartForegroundStyleScale([TripPurpose.personal.label: Color.personalBar, TripPurpose.business.label: Color.businessBar])
+        .chartLegend(position: .bottom, alignment: .leading)
+        .chartXSelection(value: $selected)
+        .chartYAxis {
+            AxisMarks(position: .trailing, values: .automatic(desiredCount: 4)) { value in
+                AxisGridLine().foregroundStyle(.white.opacity(0.12))
+                AxisValueLabel { if let km = value.as(Double.self) { Text(Dutch.number(km)) } }
+            }
+        }
+        .chartXAxis {
+            switch period {
+            case .month: AxisMarks(values: .stride(by: .day, count: 7)) { _ in AxisValueLabel(format: .dateTime.day(), centered: true) }
+            case .year: AxisMarks(values: .stride(by: .month)) { _ in AxisValueLabel(format: .dateTime.month(.narrow), centered: true) }
+            case .all: AxisMarks(values: .stride(by: .year)) { _ in AxisValueLabel(format: .dateTime.year(), centered: true) }
+            }
+        }
+        .frame(height: 200)
+        if let interval { chart.chartXScale(domain: interval.start...interval.end) } else { chart }
+    }
+
+    private func caption(_ date: Date) -> String {
+        let style = Date.FormatStyle(locale: Locale(identifier: "nl_NL"), calendar: calendar)
+        return switch period {
+        case .month: date.formatted(style.weekday(.wide).day().month(.wide))
+        case .year: date.formatted(style.month(.wide).year())
+        case .all: date.formatted(style.year())
+        }
+    }
+}
+
+private extension Color {
+    // Samen gecontroleerd op contrast en kleurenblindheid tegen een donkere achtergrond.
+    static let personalBar = Color(red: 0.224, green: 0.529, blue: 0.898)
+    static let businessBar = Color(red: 0.851, green: 0.349, blue: 0.149)
+}

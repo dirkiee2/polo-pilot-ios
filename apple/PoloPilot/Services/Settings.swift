@@ -11,6 +11,7 @@ final class Settings {
     var reserveKm: Int { didSet { defaults.set(reserveKm, forKey: "reserveKm") } }
     var breakMinutes: Int { didSet { defaults.set(breakMinutes, forKey: "breakMinutes") } }
     var speaks: Bool { didSet { defaults.set(speaks, forKey: "speaks") } }
+    var recordsRoute: Bool { didSet { defaults.set(recordsRoute, forKey: "recordsRoute") } }
     var grade: FuelGrade { didSet { defaults.set(grade.rawValue, forKey: "grade") } }
     var tankerkoenigKey: String { didSet { Keychain.save(tankerkoenigKey) } }
 
@@ -19,6 +20,7 @@ final class Settings {
         reserveKm = defaults.object(forKey: "reserveKm") as? Int ?? 60
         breakMinutes = defaults.object(forKey: "breakMinutes") as? Int ?? 120
         speaks = defaults.object(forKey: "speaks") as? Bool ?? true
+        recordsRoute = defaults.object(forKey: "recordsRoute") as? Bool ?? true
         grade = defaults.string(forKey: "grade").flatMap(FuelGrade.init) ?? .e10
         tankerkoenigKey = Keychain.load() ?? ""
     }

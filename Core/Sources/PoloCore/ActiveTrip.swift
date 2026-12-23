@@ -62,6 +62,7 @@ public struct ActiveTrip: Codable, Equatable, Sendable {
     public static let parkedReminderSeconds: TimeInterval = 45 * 60
     public static let abandonSeconds: TimeInterval = 4 * 3600
     static let rollOutSeconds: TimeInterval = 3 * 60
+    static let routeInterval: TimeInterval = 4
     static let reminderInterval: TimeInterval = 30 * 60
 
     public var trip: Trip
@@ -77,6 +78,9 @@ public struct ActiveTrip: Codable, Equatable, Sendable {
     private var breakReminders = 0
     private var lowRangeReported = false
     private var parkedReported = false
+    /// Routepunten die nog naar het routebestand moeten. Optioneel, zodat een rit uit build 2 leesbaar blijft.
+    private var pendingRoute: [RoutePoint]?
+    private var lastRouteTime: Date?
 
     public init(trip: Trip, plan: TripPlan) {
         self.trip = trip
@@ -144,12 +148,14 @@ public struct ActiveTrip: Codable, Equatable, Sendable {
                   sample.time <= now.addingTimeInterval(5) else { continue }
             guard let last = anchor else {
                 anchor = sample
+                record(sample)
                 if trip.start == nil { trip.start = Place(latitude: sample.latitude, longitude: sample.longitude) }
                 continue
             }
             let elapsed = sample.time.timeIntervalSince(last.time)
             let distance = last.meters(to: sample)
             guard elapsed > 0 else { continue }
+            let isGap = elapsed >= 180 && distance >= 3000
 
             if let pausedAt {
                 // Wie op de afrit al op Pauze drukt, rijdt nog even door naar de parkeerplaats.
@@ -157,6 +163,7 @@ public struct ActiveTrip: Codable, Equatable, Sendable {
                     guard distance >= max(20, sample.accuracy), (sample.speed ?? 0) >= 2, distance / elapsed <= 70 else { continue }
                     trip.gpsMeters += distance
                     anchor = sample
+                    record(sample)
                     continue
                 }
                 // Alleen echt wegrijden hervat de rit. Een wandelingetje of GPS-ruis niet.
@@ -165,6 +172,7 @@ public struct ActiveTrip: Codable, Equatable, Sendable {
                 events.append(.automaticResume)
                 trip.gpsMeters += distance
                 anchor = sample
+                record(sample, afterGap: isGap)
                 continue
             }
 
@@ -176,14 +184,34 @@ public struct ActiveTrip: Codable, Equatable, Sendable {
                 trip.breaks.append(Break(start: last.time, end: sample.time, automatic: true))
                 startLeg(at: sample.time)
                 events.append(.automaticBreak(minutes: Int(elapsed / 60)))
-            } else if elapsed >= 180, distance >= 3000 {
+            } else if isGap {
                 trip.hasGap = true
             }
             trip.gpsMeters += distance
             anchor = sample
+            record(sample, afterGap: isGap)
             parkedReported = false
         }
         return events + check(at: now)
+    }
+
+    /// Geeft de nieuwe routepunten één keer af. Met `closing` hoort het laatste punt van de rit erbij.
+    public mutating func takeRoute(closing: Bool = false) -> [RoutePoint] {
+        if closing, let anchor, anchor.time > (lastRouteTime ?? .distantPast) { append(anchor, afterGap: false) }
+        defer { pendingRoute = nil }
+        return pendingRoute ?? []
+    }
+
+    /// Een punt per vier seconden is op de kaart vloeiend en houdt een dag rijden onder een halve megabyte.
+    private mutating func record(_ sample: GeoSample, afterGap: Bool = false) {
+        if !afterGap, let lastRouteTime, sample.time.timeIntervalSince(lastRouteTime) < Self.routeInterval { return }
+        append(sample, afterGap: afterGap)
+    }
+
+    private mutating func append(_ sample: GeoSample, afterGap: Bool) {
+        lastRouteTime = sample.time
+        pendingRoute = (pendingRoute ?? []) + [RoutePoint(time: sample.time, latitude: sample.latitude, longitude: sample.longitude,
+                                                          speed: sample.speed, startsSegment: afterGap)]
     }
 
     /// Controleert de tijdgebonden meldingen. Mag zo vaak als nodig worden aangeroepen.

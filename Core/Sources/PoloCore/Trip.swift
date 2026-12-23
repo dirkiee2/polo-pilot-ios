@@ -33,7 +33,7 @@ public struct Break: Codable, Equatable, Sendable {
     public var seconds: TimeInterval { max(0, end.timeIntervalSince(start)) }
 }
 
-/// Een rit zoals die in de rittenregistratie komt. De gereden route zelf wordt niet bewaard.
+/// Een rit zoals die in de rittenregistratie komt. De route staat in een apart bestand.
 public struct Trip: Codable, Identifiable, Equatable, Sendable {
     public var id: UUID
     public var purpose: TripPurpose

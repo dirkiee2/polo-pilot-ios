@@ -60,6 +60,58 @@ private func settings() -> Settings { Settings(defaults: UserDefaults(suiteName:
         controller.discard()
     }
 
+    @Test func routeBlijftBewaardEnVerdwijntMetDeRit() async throws {
+        let store = temporaryStore()
+        let first = TripController(store: store, settings: settings())
+        first.start(TripStart())
+        let id = try #require(first.active?.trip.id), now = Date()
+        func drive(_ controller: TripController, _ steps: ClosedRange<Int>) {
+            for step in steps {
+                controller.receive([GeoSample(time: now.addingTimeInterval(Double(step) * 0.5), latitude: 50 + Double(step) * 0.00027,
+                                              longitude: 8, accuracy: 5, speed: 30)])
+            }
+        }
+        drive(first, 0...4)
+        first.enteredBackground()
+        // Herstart halverwege: het tweede stuk komt achter het eerste.
+        let second = TripController(store: store, settings: settings())
+        drive(second, 5...9)
+        second.finish(odometer: nil, consumption: nil, price: nil)
+        let route = await second.route(of: id)
+        #expect(route.points.count == 3)
+        #expect(route.segments.count == 1)
+        second.delete(try #require(second.trips.first))
+        #expect(await second.route(of: id).points.isEmpty)
+    }
+
+    @Test func zonderRouteopnameBlijftErGeenRouteAchter() async throws {
+        let controller = TripController(store: temporaryStore(), settings: settings())
+        controller.settings.recordsRoute = false
+        controller.start(TripStart())
+        let id = try #require(controller.active?.trip.id)
+        controller.receive([GeoSample(time: Date(), latitude: 50, longitude: 8, accuracy: 5, speed: 30)])
+        controller.finish(odometer: nil, consumption: nil, price: nil)
+        #expect(await controller.route(of: id).points.isEmpty)
+    }
+
+    @Test func tankbeurtBlijftBewaardEnZetHetBereik() throws {
+        let store = temporaryStore()
+        let first = TripController(store: store, settings: settings())
+        first.start(TripStart(rangeKm: 80))
+        var refuel = Refuel(date: Date(), liters: 38, total: 70, odometer: 48_000, station: "Aral")
+        #expect(first.save(refuel, rangeKm: 620))
+        #expect(first.active?.rangeKm == 620)
+        first.discard()
+
+        let second = TripController(store: store, settings: settings())
+        #expect(second.refuels == [refuel])
+        refuel.liters = 39
+        second.save(refuel)
+        #expect(second.refuels.map(\.liters) == [39])
+        second.delete(refuel)
+        #expect(TripController(store: store, settings: settings()).refuels.isEmpty)
+    }
+
     @Test func onleesbaarBestandWordtApartGezet() throws {
         let store = temporaryStore()
         try FileManager.default.createDirectory(at: store.folder, withIntermediateDirectories: true)

@@ -6,8 +6,9 @@ kilometers en je geschatte bereik op het CarPlay-dashboard. Na afloop komt de ri
 ## Functies
 - **Rit**: kilometers via GPS, ook bij een vergrendeld scherm. Pauzemelding na 2 uur en waarschuwing bij 60 km reserve, uitgesproken via de auto.
 - **CarPlay**: Live Activity op het dashboard en een widget met pauzeknop.
-- **Ritten**: kilometerstanden, adressen, privé of zakelijk, geschatte brandstofkosten en export als CSV.
-- **Tanken**: prijzen in Oostenrijk (E-Control) en Duitsland (Tankerkönig, eigen sleutel), en de vraag of omrijden loont.
+- **Ritten**: route op de kaart met pauzes en tankbeurten, rijtijd, gemiddelde en hoogste snelheid, kilometerstanden, adressen, privé of zakelijk, en export als CSV.
+- **Statistiek**: kilometers, rijtijd, verbruik en kosten per maand, per jaar of in totaal.
+- **Tanken**: tankbeurten noteren met echt verbruik van volle tank tot volle tank, prijzen in Oostenrijk (E-Control) en Duitsland (Tankerkönig, eigen sleutel), en de vraag of omrijden loont.
 
 Het bereik is een schatting op basis van wat je zelf invult. Het dashboard van de auto is altijd leidend.
 

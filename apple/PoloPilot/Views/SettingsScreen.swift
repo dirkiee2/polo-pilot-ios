@@ -45,7 +45,8 @@ struct SettingsScreen: View {
                     Text("De sleutel is alleen nodig voor Duitsland en blijft in de sleutelhanger van deze iPhone. Oostenrijk geeft alleen prijzen voor Super 95.")
                 }
                 Section {
-                    Text("Ritten staan alleen op deze iPhone en in je eigen reservekopie. De gereden route wordt niet bewaard. Adressen zoekt de app op via Apple.")
+                    Toggle("Bewaar de gereden route", isOn: $settings.recordsRoute)
+                    Text("Ritten, routes en tankbeurten staan alleen op deze iPhone en in je eigen reservekopie. Verwijder je een rit, dan verdwijnt de route ook. Kaarten, adressen en het tankstation komen van Apple.")
                 } header: {
                     Text("Privacy")
                 } footer: {

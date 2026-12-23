@@ -1,4 +1,4 @@
-# Ontwerp Polo Pilot 1.0
+# Ontwerp Polo Pilot
 
 Vastgelegd op 23 december 2026, voor de rit naar Oostenrijk van zaterdag 26 december.
 
@@ -22,8 +22,22 @@ Dezelfde rit wordt bewaard voor de rittenregistratie.
 - **CarPlay-weergave:** iOS stopt een Live Activity na 8 uur. Pauzeren, verder rijden of de app openen ververst hem na 3 uur; na 7 uur volgt een herinnering.
 - **Vergeten af te ronden:** na 45 minuten stilstand volgt een vraag, na 4 uur stopt de GPS. De aankomsttijd is het moment van stilstaan.
 
+## Terugkijken en tanken (vanaf 24 december 2026)
+Opzet afgekeken van autofabrikanten: ritten op een kaart met cijfers per rit, totalen per periode, brandstof en kosten, en de plek van de auto.
+Zie bijvoorbeeld [MyToyota](https://www.toyota.co.uk/owners/connectivity/my-toyota-app/more-info).
+
+- **Route:** een punt per vier seconden, in een eigen bestand per rit. Dat groeit per regel, dus een crash kost hooguit de laatste seconden.
+- **Uitval van GPS:** de kaart trekt daar geen lijn.
+- **Hoogste snelheid** moet drie punten achter elkaar gehaald zijn, zodat een uitschieter van de GPS niet telt.
+- **Echt verbruik** loopt van volle tank tot volle tank, met kilometerstand. Ontbreekt er iets, dan blijft het onbekend.
+- **Statistiek:** een rit telt mee in de periode waarin hij begon.
+- **Niet overgenomen:** een rijstijlscore. Remmen en optrekken zijn uit GPS alleen niet betrouwbaar af te leiden.
+- **Belastingdienst:** bij zakelijke ritten horen ook een afwijkende route en privé-omwegkilometers. Die staan in de notitie
+  ([eisen](https://www.belastingdienst.nl/wps/wcm/connect/nl/auto-van-de-werkgever/content/hoe-houd-ik-een-sluitende-rittenregistratie-bij)).
+
 ## Privacy
-- Er wordt geen route bewaard, alleen totalen en begin- en eindplaats.
+- De route staat alleen op de iPhone, is uit te zetten en verdwijnt samen met de rit.
+- Bij het noteren van een tankbeurt zoekt Apple Kaarten het tankstation waar je staat.
 - Adressen worden opgezocht via Apple. Tankprijzen worden alleen op verzoek opgehaald, met een afgerond zoekpunt.
 - Kenteken, sleutels en certificaten horen niet in deze openbare repo.
 

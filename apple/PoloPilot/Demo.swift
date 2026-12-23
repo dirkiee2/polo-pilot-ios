@@ -19,7 +19,7 @@ enum Demo {
         var active: ActiveTrip?
         if ["rit", "waarschuwing", "pauze"].contains(screen) { active = trip(now: now, low: screen == "waarschuwing") }
         if screen == "pauze" { active?.pause(at: now.addingTimeInterval(-600)) }
-        controller.loadDemo(active: active, trips: trips(now: now))
+        controller.loadDemo(active: active, trips: trips(now: now), refuels: refuels(now: now), route: route(now: now))
     }
 
     static func trip(now: Date, low: Bool) -> ActiveTrip {
@@ -41,14 +41,38 @@ enum Demo {
         long.breaks = [Break(start: long.startedAt.addingTimeInterval(7000), end: long.startedAt.addingTimeInterval(8500))]
         long.consumption = 5.9
         long.pricePerLiter = 1.899
-        long.start = Place(latitude: 52, longitude: 5, address: "Voorbeeldstraat 1, Utrecht")
-        long.end = Place(latitude: 50, longitude: 8, address: "Musterstraße 2, Frankfurt")
+        long.start = Place(latitude: 52.06, longitude: 5.11, address: "Voorbeeldstraat 1, Utrecht")
+        long.end = Place(latitude: 50.09, longitude: 8.6, address: "Musterstraße 2, Frankfurt")
         var short = Trip(purpose: .business, startedAt: now.addingTimeInterval(-5 * 86_400))
         short.endedAt = short.startedAt.addingTimeInterval(2400)
         short.gpsMeters = 38_400
         short.start = Place(latitude: 52, longitude: 5, address: "Voorbeeldstraat 1, Utrecht")
         short.end = Place(latitude: 52, longitude: 5, address: "Kantoorweg 10, Amersfoort")
         return [long, short]
+    }
+
+    /// Grove lijn van Utrecht naar Frankfurt, met een halfuur pauze.
+    static func route(now: Date) -> [RoutePoint] {
+        let stops: [(Double, Double)] = [(52.06, 5.11), (52.00, 5.95), (51.86, 6.20), (51.53, 6.87), (50.96, 7.06), (50.78, 7.27),
+                                         (50.44, 7.83), (50.40, 8.08), (50.09, 8.60)]
+        let start = now.addingTimeInterval(-3 * 86_400)
+        var points: [RoutePoint] = []
+        for leg in 0..<(stops.count - 1) {
+            for step in 0..<40 {
+                let part = Double(step) / 40, index = Double(leg * 40 + step)
+                let driven = index * 46
+                points.append(RoutePoint(time: start.addingTimeInterval(driven < 7000 ? driven : driven + 1500),
+                                         latitude: stops[leg].0 + (stops[leg + 1].0 - stops[leg].0) * part,
+                                         longitude: stops[leg].1 + (stops[leg + 1].1 - stops[leg].1) * part, speed: 27 + 6 * sin(index / 9)))
+            }
+        }
+        return points
+    }
+
+    static func refuels(now: Date) -> [Refuel] {
+        [Refuel(date: now.addingTimeInterval(-3 * 86_400 + 7300), liters: 31.2, total: 55.85, odometer: 47_290, station: "Aral"),
+         Refuel(date: now.addingTimeInterval(-13 * 86_400), liters: 33.4, total: 62.76, odometer: 46_760, station: "Tango"),
+         Refuel(date: now.addingTimeInterval(-24 * 86_400), liters: 35.1, total: 66.30, odometer: 46_190, station: "Shell")]
     }
 
     static let stations = [

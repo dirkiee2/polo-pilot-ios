@@ -9,6 +9,8 @@ struct TripStore {
 
     private var activeFile: URL { folder.appending(path: "lopend.json") }
     private var tripsFile: URL { folder.appending(path: "ritten.json") }
+    private var refuelsFile: URL { folder.appending(path: "tankbeurten.json") }
+    private func routeFile(_ id: UUID) -> URL { folder.appending(path: "routes/\(id.uuidString).csv") }
 
     func loadActive() throws -> ActiveTrip? { try load(ActiveTrip.self, from: activeFile) }
     func loadTrips() throws -> [Trip] { try load([Trip].self, from: tripsFile) ?? [] }
@@ -22,6 +24,32 @@ struct TripStore {
     }
 
     func save(trips: [Trip]) throws { try write(trips, to: tripsFile) }
+
+    func loadRefuels() throws -> [Refuel] { try load([Refuel].self, from: refuelsFile) ?? [] }
+    func save(refuels: [Refuel]) throws { try write(refuels, to: refuelsFile) }
+
+    // MARK: - Route
+
+    /// Vult het routebestand aan. Alleen het nieuwe stuk wordt geschreven.
+    func append(route points: [RoutePoint], to id: UUID) throws {
+        guard !points.isEmpty else { return }
+        let file = routeFile(id), data = Data(Route.text(for: points).utf8)
+        guard FileManager.default.fileExists(atPath: file.path) else {
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: file, options: [.completeFileProtectionUntilFirstUserAuthentication])
+            return
+        }
+        let handle = try FileHandle(forWritingTo: file)
+        defer { try? handle.close() }
+        try handle.seekToEnd()
+        try handle.write(contentsOf: data)
+    }
+
+    func loadRoute(_ id: UUID) -> Route {
+        Route(text: (try? String(contentsOf: routeFile(id), encoding: .utf8)) ?? "")
+    }
+
+    func deleteRoute(_ id: UUID) { try? FileManager.default.removeItem(at: routeFile(id)) }
 
     private func write<T: Encodable>(_ value: T, to file: URL) throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

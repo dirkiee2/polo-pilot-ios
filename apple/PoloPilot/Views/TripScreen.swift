@@ -1,3 +1,4 @@
+import MapKit
 import PoloCore
 import SwiftUI
 
@@ -57,6 +58,7 @@ private struct StartTripView: View {
             } footer: {
                 Text("Pauze na \(Dutch.duration(Double(settings.breakMinutes) * 60)), reserve \(settings.reserveKm) km. Vul alleen iets in als je stilstaat.")
             }
+            if let last = controller.trips.first, let spot = last.end, spot.coordinate != nil { ParkedCar(spot: spot, since: last.endedAt) }
         }
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Polo Pilot")
@@ -73,6 +75,33 @@ private struct StartTripView: View {
     private func start() {
         controller.start(TripStart(purpose: purpose, odometer: Dutch.whole(odometer), rangeKm: Dutch.decimal(range),
                                    stopKm: Dutch.decimal(stop), stopName: stopName.isEmpty ? nil : stopName))
+    }
+}
+
+/// Waar de vorige rit eindigde, staat de auto.
+private struct ParkedCar: View {
+    let spot: Place
+    let since: Date?
+
+    var body: some View {
+        Section("Waar staat de auto?") {
+            Button {
+                guard let coordinate = spot.coordinate else { return }
+                let item = MKMapItem(location: CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude), address: nil)
+                item.name = "Polo"
+                item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeWalking])
+            } label: {
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Loop naar de auto").font(.headline)
+                        Text(spot.address ?? "Laatste plek volgens GPS").font(.subheadline).foregroundStyle(.white.opacity(0.75))
+                        if let since { Text("Sinds \(Dutch.day(since)), \(Dutch.clock(since))").font(.caption).foregroundStyle(.white.opacity(0.75)) }
+                    }
+                } icon: {
+                    Image(systemName: "parkingsign.circle.fill")
+                }
+            }
+        }
     }
 }
 
@@ -122,7 +151,7 @@ struct MarginLabel: View {
 // MARK: - Onderweg
 
 private enum TripSheet: Identifiable {
-    case resume, update, finish
+    case resume, update, finish, refuel
     var id: Self { self }
 }
 
@@ -146,10 +175,10 @@ private struct ActiveTripView: View {
                     Tile(title: status.stopName ?? "Volgende stop", value: status.stopKm.map { "\($0) km" } ?? "–", caption: marginText)
                 }
                 if !controller.hasLocationAccess || !controller.isPrecise { LocationWarning() }
-                Button("Bereik of stop bijwerken", systemImage: "gauge.with.needle") { sheet = .update }
-                    .font(.headline)
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    .background(Color.white.opacity(0.08), in: .rect(cornerRadius: 20))
+                HStack(spacing: 16) {
+                    secondary("Bijwerken", "gauge.with.needle", .update).accessibilityLabel("Bereik of stop bijwerken")
+                    secondary("Getankt", "fuelpump.fill", .refuel)
+                }
             }
             .padding()
         }
@@ -160,7 +189,18 @@ private struct ActiveTripView: View {
             case .resume: RangeSheet(active: active, resumes: true)
             case .update: RangeSheet(active: active, resumes: false)
             case .finish: FinishSheet(active: active)
+            case .refuel: RefuelSheet()
             }
+        }
+    }
+
+    private func secondary(_ title: String, _ symbol: String, _ target: TripSheet) -> some View {
+        Button { sheet = target } label: {
+            Label(title, systemImage: symbol)
+                .font(.headline)
+                .frame(maxWidth: .infinity, minHeight: 50)
+                .background(Color.white.opacity(0.08), in: .rect(cornerRadius: 20))
+                .contentShape(.rect)
         }
     }
 
@@ -210,7 +250,7 @@ private struct ActiveTripView: View {
     }
 }
 
-private struct Tile: View {
+struct Tile: View {
     let title: String
     let value: String
     let caption: String
@@ -336,6 +376,10 @@ private struct FinishSheet: View {
                             Text("De rit komt dan niet in je rittenregistratie.")
                         }
                 }
+            }
+            .onAppear {
+                // De prijs van de laatste tankbeurt is meestal nog wat er in de tank zit.
+                if price.isEmpty, let last = controller.refuels.first?.pricePerLiter { price = Dutch.number(last, decimals: 3) }
             }
             .navigationTitle("Rit afronden")
             .navigationBarTitleDisplayMode(.inline)

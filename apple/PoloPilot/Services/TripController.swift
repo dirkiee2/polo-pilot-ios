@@ -18,6 +18,7 @@ struct TripStart {
 final class TripController: NSObject {
     private(set) var active: ActiveTrip?
     private(set) var trips: [Trip] = []
+    private(set) var refuels: [Refuel] = []
     private(set) var authorization: CLAuthorizationStatus
     private(set) var isPrecise = true
     private(set) var isTracking = false
@@ -47,6 +48,7 @@ final class TripController: NSObject {
         manager.distanceFilter = 25
         manager.pausesLocationUpdatesAutomatically = false
         do { trips = try store.loadTrips() } catch { problem = "De eerdere ritten zijn onleesbaar. Het bestand is apart bewaard." }
+        do { refuels = try store.loadRefuels() } catch { problem = "De tankbeurten zijn onleesbaar. Het bestand is apart bewaard." }
         do { active = try store.loadActive() } catch { problem = "De lopende rit is onleesbaar. Het bestand is apart bewaard." }
         BreakRelay.handler = { [weak self] paused in
             guard let self, setBreak(paused) else { return false }
@@ -108,6 +110,7 @@ final class TripController: NSObject {
 
     func finish(odometer: Int?, consumption: Double?, price: Double?) {
         guard var trip = active?.finished(at: Date()) else { return }
+        saveRoute(closing: true)
         trip.endOdometer = odometer
         trip.consumption = consumption
         trip.pricePerLiter = price
@@ -119,7 +122,10 @@ final class TripController: NSObject {
         Task { await fillAddresses() }
     }
 
-    func discard() { close() }
+    func discard() {
+        if let id = active?.trip.id { store.deleteRoute(id) }
+        close()
+    }
 
     private func close() {
         active = nil
@@ -139,8 +145,59 @@ final class TripController: NSObject {
 
     func delete(_ trip: Trip) {
         trips.removeAll { $0.id == trip.id }
-        save { try store.save(trips: trips) }
+        guard save({ try store.save(trips: trips) }) else { return }
+        store.deleteRoute(trip.id)
         if active == nil { display.end(last: lastTrip) }
+    }
+
+    /// Leest de route buiten het hoofdscherm om, want een dag rijden is een flink bestand.
+    func route(of id: UUID) async -> Route {
+        let store = store
+        return await Task.detached { store.loadRoute(id) }.value
+    }
+
+    // MARK: - Tanken
+
+    /// Voegt een tankbeurt toe of werkt hem bij. Een nieuwe actieradius geldt meteen voor de lopende rit.
+    @discardableResult
+    func save(_ refuel: Refuel, rangeKm: Double? = nil) -> Bool {
+        let updated = (refuels.filter { $0.id != refuel.id } + [refuel]).sorted { $0.date > $1.date }
+        guard save({ try store.save(refuels: updated) }) else { return false }
+        refuels = updated
+        if let rangeKm, active != nil {
+            active?.setRange(km: rangeKm, at: Date())
+            changed(force: true)
+        }
+        return true
+    }
+
+    func delete(_ refuel: Refuel) {
+        let updated = refuels.filter { $0.id != refuel.id }
+        if save({ try store.save(refuels: updated) }) { refuels = updated }
+    }
+
+    func refuels(during trip: Trip) -> [Refuel] {
+        refuels.filter { $0.date >= trip.startedAt && $0.date <= (trip.endedAt ?? .distantFuture) }
+    }
+
+    /// Kilometerstand volgens de beginstand plus GPS. Alleen een hulpje; de teller in de auto is leidend.
+    var estimatedOdometer: Int? {
+        guard let trip = active?.trip, let start = trip.startOdometer else { return nil }
+        return start + Int((trip.gpsMeters / 1000).rounded())
+    }
+
+    /// Zoekt het tankstation waar je nu staat. De plek gaat daarvoor naar Apple Kaarten.
+    func stationHere() async -> (name: String, place: Place)? {
+        guard let location = await currentLocation() else { return nil }
+        let here = Place(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude)
+        let request = MKLocalPointsOfInterestRequest(center: location.coordinate, radius: 250)
+        request.pointOfInterestFilter = MKPointOfInterestFilter(including: [.gasStation])
+        guard let items = try? await MKLocalSearch(request: request).start().mapItems,
+              let nearest = items.min(by: { $0.location.distance(from: location) < $1.location.distance(from: location) }) else {
+            return ("", here)
+        }
+        return (nearest.name ?? "", Place(latitude: nearest.location.coordinate.latitude, longitude: nearest.location.coordinate.longitude,
+                                          address: nearest.address?.fullAddress.replacingOccurrences(of: "\n", with: ", ")))
     }
 
     /// Zoekt ontbrekende adressen op. Zonder bereik lukt dat bij een volgende keer openen.
@@ -279,9 +336,20 @@ final class TripController: NSObject {
     }
 
     private func saveActive() {
+        // Eerst de route, dan de rit. Andersom zou een crash ertussen een stuk route kosten.
+        saveRoute()
         guard let active else { return }
         lastSave = Date()
         save { try store.save(active: active) }
+    }
+
+    private func saveRoute(closing: Bool = false) {
+        guard var current = active else { return }
+        let points = current.takeRoute(closing: closing)
+        guard !points.isEmpty else { return }
+        // Lukt het wegschrijven niet, dan blijven de punten in de lopende rit staan voor de volgende poging.
+        if settings.recordsRoute, !save({ try store.append(route: points, to: current.trip.id) }) { return }
+        active = current
     }
 
     @discardableResult
@@ -316,9 +384,14 @@ final class TripController: NSObject {
     }
 
     #if DEBUG
-    func loadDemo(active: ActiveTrip?, trips: [Trip]) {
+    func loadDemo(active: ActiveTrip?, trips: [Trip], refuels: [Refuel], route: [RoutePoint]) {
         self.active = active
         self.trips = trips
+        self.refuels = refuels
+        if let id = trips.first?.id {
+            store.deleteRoute(id)
+            try? store.append(route: route, to: id)
+        }
         if let active, let status { display.renew(status, tripID: active.trip.id, always: true) }
     }
     #endif

@@ -35,7 +35,7 @@ struct PoloPilotApp: App {
     }
 }
 
-enum AppTab: Hashable { case trip, log, fuel, settings }
+enum AppTab: Hashable { case trip, log, stats, fuel, settings }
 
 struct RootView: View {
     @Environment(TripController.self) private var controller
@@ -46,6 +46,7 @@ struct RootView: View {
         TabView(selection: $tab) {
             Tab("Rit", systemImage: "road.lanes", value: AppTab.trip) { TripScreen() }
             Tab("Ritten", systemImage: "list.bullet.rectangle", value: AppTab.log) { LogScreen() }
+            Tab("Statistiek", systemImage: "chart.bar", value: AppTab.stats) { StatsScreen() }
             Tab("Tanken", systemImage: "fuelpump", value: AppTab.fuel) { FuelScreen() }
             Tab("Instellingen", systemImage: "gearshape", value: AppTab.settings) { SettingsScreen() }
         }
@@ -62,8 +63,9 @@ extension AppTab {
     static var initial: AppTab {
         #if DEBUG
         switch Demo.screen {
-        case "ritten": return .log
-        case "tanken", "omrijden": return .fuel
+        case "ritten", "kaart": return .log
+        case "statistiek": return .stats
+        case "tanken", "getankt": return .fuel
         case "instellingen": return .settings
         default: return .trip
         }

@@ -4,9 +4,10 @@ import SwiftUI
 struct LogScreen: View {
     @Environment(TripController.self) private var controller
     @State private var tripToDelete: Trip?
+    @State private var path: [UUID] = []
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 if !controller.trips.isEmpty {
                     Section {
@@ -16,12 +17,20 @@ struct LogScreen: View {
                         Text("Dit jaar")
                     }
                 }
-                Section {
-                    ForEach(controller.trips) { trip in
-                        NavigationLink(value: trip.id) { TripRow(trip: trip) }
-                            .swipeActions {
-                                Button("Verwijder", systemImage: "trash") { tripToDelete = trip }.tint(.red)
-                            }
+                ForEach(months, id: \.start) { month in
+                    Section {
+                        ForEach(month.trips) { trip in
+                            NavigationLink(value: trip.id) { TripRow(trip: trip) }
+                                .swipeActions {
+                                    Button("Verwijder", systemImage: "trash") { tripToDelete = trip }.tint(.red)
+                                }
+                        }
+                    } header: {
+                        HStack {
+                            Text(month.start.formatted(Date.FormatStyle(locale: Locale(identifier: "nl_NL")).month(.wide).year()))
+                            Spacer()
+                            Text("\(Dutch.number(month.trips.reduce(0) { $0 + $1.distanceKm })) km").monospacedDigit()
+                        }
                     }
                 }
             }
@@ -37,7 +46,7 @@ struct LogScreen: View {
             .toolbar {
                 if !controller.trips.isEmpty {
                     ToolbarItem(placement: .topBarTrailing) {
-                        ShareLink(item: CSVFile(trips: controller.trips), preview: SharePreview("Ritten Polo Pilot")) {
+                        ShareLink(item: CSVFile(name: "Ritten Polo Pilot", text: TripExport.csv(controller.trips)), preview: SharePreview("Ritten Polo Pilot")) {
                             Label("Exporteer als CSV", systemImage: "square.and.arrow.up")
                         }
                     }
@@ -50,6 +59,16 @@ struct LogScreen: View {
                 Text("De rit van \(Dutch.day(trip.startedAt)) verdwijnt uit je registratie.")
             }
         }
+        #if DEBUG
+        .onAppear { if Demo.screen == "kaart", let id = controller.trips.first?.id { path = [id] } }
+        #endif
+    }
+
+    private var months: [(start: Date, trips: [Trip])] {
+        let calendar = Calendar.current
+        return Dictionary(grouping: controller.trips) { calendar.dateInterval(of: .month, for: $0.startedAt)?.start ?? $0.startedAt }
+            .map { (start: $0.key, trips: $0.value.sorted { $0.startedAt > $1.startedAt }) }
+            .sorted { $0.start > $1.start }
     }
 
     private func total(_ purpose: TripPurpose) -> String {
@@ -61,11 +80,12 @@ struct LogScreen: View {
 }
 
 struct CSVFile: Transferable {
-    let trips: [Trip]
+    let name: String
+    let text: String
 
     static var transferRepresentation: some TransferRepresentation {
-        DataRepresentation(exportedContentType: .commaSeparatedText) { Data(TripExport.csv($0.trips).utf8) }
-            .suggestedFileName("Ritten Polo Pilot.csv")
+        DataRepresentation(exportedContentType: .commaSeparatedText) { Data($0.text.utf8) }
+            .suggestedFileName { $0.name + ".csv" }
     }
 }
 
@@ -90,6 +110,8 @@ private struct TripRow: View {
 private struct TripDetail: View {
     @Environment(TripController.self) private var controller
     let trip: Trip
+    @State private var route: Route?
+    @State private var showsMap = false
     @State private var startOdometer: String
     @State private var endOdometer: String
     @State private var consumption: String
@@ -104,20 +126,50 @@ private struct TripDetail: View {
     }
 
     var body: some View {
+        let refuels = controller.refuels(during: trip)
         Form {
+            if let route, RouteMap.start(of: trip, route) != nil || RouteMap.end(of: trip, route) != nil {
+                Section {
+                    Button { showsMap = true } label: {
+                        RouteMap(trip: trip, route: route, refuels: refuels, isInteractive: false)
+                            .allowsHitTesting(false)
+                            .frame(height: 240)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .listRowInsets(EdgeInsets())
+                    .accessibilityElement()
+                    .accessibilityLabel("Kaart van de rit")
+                    .accessibilityHint("Opent de kaart op het hele scherm")
+                    .accessibilityAddTraits(.isButton)
+                } footer: {
+                    if route.isEmpty { Text("Van deze rit is geen route bewaard. Je ziet alleen vertrek en aankomst.") }
+                }
+            }
+            Section {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())], spacing: 12) {
+                    Tile(title: "Afstand", value: "\(Dutch.number(trip.distanceKm, decimals: 1)) km", caption: trip.purpose.label)
+                    Tile(title: "Rijtijd", value: Dutch.duration(trip.drivingSeconds(at: trip.endedAt ?? trip.startedAt)),
+                         caption: "Pauze \(Dutch.duration(trip.breakSeconds))")
+                    Tile(title: "Gemiddeld", value: averageSpeed.map { "\(Dutch.number($0)) km/u" } ?? "–", caption: "Tijdens het rijden")
+                    Tile(title: "Hoogste", value: route?.topSpeed.map { "\(Dutch.number($0)) km/u" } ?? "–", caption: "Volgens GPS")
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            }
             Section {
                 Picker("Soort rit", selection: bind(\.purpose)) {
                     ForEach(TripPurpose.allCases, id: \.self) { Text($0.label) }
                 }
                 .pickerStyle(.segmented)
-                LabeledContent("Afstand", value: "\(Dutch.number(trip.distanceKm, decimals: 1)) km")
-                LabeledContent("Volgens", value: trip.odometerKm != nil ? "Kilometerteller" : trip.hasGap ? "GPS, deels geschat" : "GPS")
+                LabeledContent("Kilometers volgens", value: trip.odometerKm != nil ? "Kilometerteller" : trip.hasGap ? "GPS, deels geschat" : "GPS")
                 LabeledContent("Vertrek", value: Dutch.clock(trip.startedAt))
                 if let end = trip.endedAt {
                     LabeledContent("Aankomst", value: Dutch.clock(end))
-                    LabeledContent("Rijtijd", value: Dutch.duration(trip.drivingSeconds(at: end)))
-                    LabeledContent("Pauze", value: Dutch.duration(trip.breakSeconds))
                 }
+            }
+            if !refuels.isEmpty {
+                Section("Getankt tijdens deze rit") { ForEach(refuels) { RefuelRow(refuel: $0) } }
             }
             Section("Adressen") {
                 TextField("Vertrekadres", text: address(\.start), axis: .vertical)
@@ -143,7 +195,17 @@ private struct TripDetail: View {
             } footer: {
                 Text("Dit zijn de kosten van verbruikte brandstof, niet wat je aan de pomp betaalde.")
             }
-            Section("Notitie") { TextField("Bijvoorbeeld het doel van de rit", text: bind(\.note), axis: .vertical) }
+            Section {
+                TextField("Bijvoorbeeld het doel van de rit", text: bind(\.note), axis: .vertical)
+            } header: {
+                Text("Notitie")
+            } footer: {
+                if trip.purpose == .business { Text("Noteer hier ook een afwijkende route en de kilometers van een privé-omweg.") }
+            }
+        }
+        .task(id: trip.id) { route = await controller.route(of: trip.id) }
+        .fullScreenCover(isPresented: $showsMap) {
+            if let route { RouteMapScreen(trip: trip, route: route, refuels: refuels) }
         }
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle(Dutch.day(trip.startedAt))
@@ -152,6 +214,11 @@ private struct TripDetail: View {
         .onChange(of: endOdometer) { _, new in if new.isEmpty || Dutch.whole(new) != nil { edit { $0.endOdometer = Dutch.whole(new) } } }
         .onChange(of: consumption) { _, new in if new.isEmpty || Dutch.decimal(new) != nil { edit { $0.consumption = Dutch.decimal(new) } } }
         .onChange(of: price) { _, new in if new.isEmpty || Dutch.decimal(new) != nil { edit { $0.pricePerLiter = Dutch.decimal(new) } } }
+    }
+
+    private var averageSpeed: Double? {
+        let hours = trip.drivingSeconds(at: trip.endedAt ?? trip.startedAt) / 3600
+        return hours > 1 / 60 ? trip.distanceKm / hours : nil
     }
 
     private func edit(_ change: (inout Trip) -> Void) { controller.edit(trip.id, change) }

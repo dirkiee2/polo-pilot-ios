@@ -7,10 +7,28 @@ struct FuelScreen: View {
     @Environment(FuelService.self) private var fuel
     @Environment(Settings.self) private var settings
     @State private var calculator = DetourInput()
+    @State private var addsRefuel = false
 
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    Button { addsRefuel = true } label: {
+                        Label("Ik heb getankt", systemImage: "fuelpump.fill").font(.headline).frame(maxWidth: .infinity)
+                    }
+                    .foregroundStyle(Color.night)
+                    .listRowBackground(Color.pilot)
+                }
+                if let last = controller.refuels.first {
+                    let periods = FuelLog.consumption(controller.refuels)
+                    Section("Tankbeurten") {
+                        if let average = FuelLog.average(periods) {
+                            LabeledContent("Gemiddeld verbruik", value: "\(Dutch.number(average, decimals: 1)) l/100 km")
+                        }
+                        RefuelRow(refuel: last, consumption: periods.first { $0.id == last.id }?.per100)
+                        NavigationLink("Alle tankbeurten") { RefuelLog() }
+                    }
+                }
                 Section {
                     Button {
                         Task { await fuel.refresh(using: controller) }
@@ -40,9 +58,11 @@ struct FuelScreen: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Tanken")
+            .sheet(isPresented: $addsRefuel) { RefuelSheet() }
         }
         #if DEBUG
         .onAppear {
+            if Demo.screen == "getankt" { addsRefuel = true }
             guard Demo.screen == "tanken" else { return }
             fuel.loadDemo(Demo.stations)
             calculator = DetourInput(route: "1,899", detour: "1,749", liters: "30", km: "6", minutes: "9", consumption: "6,0")
