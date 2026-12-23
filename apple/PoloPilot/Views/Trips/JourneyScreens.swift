@@ -44,7 +44,8 @@ struct JourneyListScreen: View {
         guard let period else { return "Geen ritten" }
         let km = trips.reduce(0) { $0 + $1.distanceKm }
         let count = trips.count == 1 ? "1 rit" : "\(trips.count) ritten"
-        return "\(Dutch.day(period.start)) tot \(Dutch.day(period.end.addingTimeInterval(-1))) · \(count) · \(Dutch.number(km)) km"
+        let first = Dutch.day(period.start), last = Dutch.day(period.end.addingTimeInterval(-1))
+        return "\(first == last ? first : "\(first) tot \(last)") · \(count) · \(Dutch.number(km)) km"
     }
 }
 
