@@ -3,11 +3,9 @@
 set -euo pipefail
 APP="$1"; DEVICE="$2"; OUT="$3"; ID=nl.polopilot.app
 mkdir -p "$OUT"
-# Herstarten haalt systeemvragen weg die de tests hebben opengelaten.
-xcrun simctl shutdown "$DEVICE" || true
 xcrun simctl bootstatus "$DEVICE" -b
 xcrun simctl status_bar "$DEVICE" override --time "9:41" --batteryState charged --batteryLevel 100 || true
-# Schoon beginnen: de tests laten anders een open meldingsvraag en ritten achter.
+# Schoon beginnen, zonder ritten van een vorige keer.
 xcrun simctl uninstall "$DEVICE" "$ID" || true
 xcrun simctl install "$DEVICE" "$APP"
 xcrun simctl privacy "$DEVICE" grant location "$ID"
@@ -38,3 +36,6 @@ echo "Opgeslagen routepunten: $LINES"
 # De laatste start moet nog draaien, anders is de app gecrasht.
 RUNNING=$(xcrun simctl spawn "$DEVICE" launchctl list)
 grep -q "$ID" <<<"$RUNNING" || { echo "::error::De app draait niet meer"; exit 1; }
+xcrun simctl terminate "$DEVICE" "$ID" || true
+xcrun simctl location "$DEVICE" clear || true
+xcrun simctl uninstall "$DEVICE" "$ID" || true

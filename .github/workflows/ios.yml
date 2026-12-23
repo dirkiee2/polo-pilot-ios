@@ -44,7 +44,12 @@ jobs:
             -derivedDataPath build > "$RUNNER_TEMP/build.log" 2>&1 || {
               grep "error:" "$RUNNER_TEMP/build.log" | sort -u | head -60; tail -n 15 "$RUNNER_TEMP/build.log"; exit 1; }
           grep -E "apple/.*warning:|Core/.*warning:" "$RUNNER_TEMP/build.log" | sort -u | head -30 || true
+      # Eerst de schermafdrukken: de simulator is dan nog schoon, zonder open systeemvragen van de tests.
+      - name: Schermafdrukken en gesimuleerde rit
+        timeout-minutes: 10
+        run: bash scripts/screenshots.sh build/Build/Products/Debug-iphonesimulator/PoloPilot.app "$SIM" shots
       - name: Tests
+        if: success() || failure()
         timeout-minutes: 10
         run: |
           mkdir -p shots
@@ -55,9 +60,6 @@ jobs:
       - name: Testlog bij een fout
         if: failure() || cancelled()
         run: grep -E "error:|✘|recorded an issue|Fatal" shots/test.log | sort -u | head -40; tail -n 40 shots/test.log
-      - name: Schermafdrukken en gesimuleerde rit
-        timeout-minutes: 10
-        run: bash scripts/screenshots.sh build/Build/Products/Debug-iphonesimulator/PoloPilot.app "$SIM" shots
       - uses: actions/upload-artifact@v4
         if: always()
         with:
