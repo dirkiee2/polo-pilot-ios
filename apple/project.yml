@@ -12,6 +12,8 @@ settings:
     SWIFT_STRICT_CONCURRENCY: complete
     MARKETING_VERSION: "1.0.0"
     CURRENT_PROJECT_VERSION: "1"
+    # Bij het uploaden gevuld met de datum (yyyy-MM-dd), voor de melding dat de testversie verloopt.
+    BUILD_DATE: ""
 targets:
   PoloPilot:
     type: application
@@ -34,9 +36,11 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: nl.polopilot.app
             CFBundleURLSchemes: [polopilot]
+        BuildDate: $(BUILD_DATE)
         ITSAppUsesNonExemptEncryption: false
         LSRequiresIPhoneOS: true
         NSLocationWhenInUseUsageDescription: Polo Pilot telt tijdens een rit je kilometers, ook bij een vergrendeld scherm, en zoekt op verzoek tankstations in de buurt.
+        NSLocationAlwaysAndWhenInUseUsageDescription: Met Altijd kan Polo Pilot na een herstart weer opnemen terwijl een rit loopt, en zo je kilometers compleet houden.
         NSSupportsLiveActivities: true
         UIBackgroundModes: [location, audio]
         UILaunchScreen:

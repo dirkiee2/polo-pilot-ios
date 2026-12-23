@@ -20,7 +20,7 @@ public enum TripExport {
                 trip.end.map(text) ?? "",
                 trip.purpose.label,
                 plain(trip.distanceKm, 1),
-                trip.odometerKm != nil ? "kilometerteller" : trip.hasGap ? "GPS, deels geschat" : "GPS",
+                trip.odometerKm != nil ? "kilometerteller" : trip.isManual ? "zelf ingevuld" : trip.hasGap ? "GPS, deels geschat" : "GPS",
                 String(Int(trip.drivingSeconds(at: end) / 60)),
                 String(Int(trip.breakSeconds / 60)),
                 trip.liters.map { plain($0, 1) } ?? "",
@@ -51,7 +51,8 @@ public enum TripExport {
     }
 
     static func text(_ place: Place) -> String {
-        place.address ?? String(format: "%.4f, %.4f", locale: Locale(identifier: "en_US_POSIX"), place.latitude, place.longitude)
+        place.address ?? (place.hasLocation
+            ? String(format: "%.4f, %.4f", locale: Locale(identifier: "en_US_POSIX"), place.latitude, place.longitude) : "")
     }
 
     private static func plain(_ value: Double, _ decimals: Int) -> String {

@@ -70,7 +70,7 @@ extension AppTab {
     static var initial: AppTab {
         #if DEBUG
         switch Demo.screen {
-        case "ritten", "kaart": return .log
+        case "ritten", "kaart", "toevoegen", "splitsen", "sluitcontrole": return .log
         case "statistiek": return .stats
         case "tanken", "getankt": return .fuel
         case "auto", "auto-rijdt", "auto-leeg", "auto-onder", "instellingen", "startvenster": return .car

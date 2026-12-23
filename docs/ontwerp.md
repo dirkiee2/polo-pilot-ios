@@ -42,6 +42,28 @@ Zie bijvoorbeeld [MyToyota](https://www.toyota.co.uk/owners/connectivity/my-toyo
 - **RDW:** APK-datum en terugroepacties komen uit [open data](https://opendata.rdw.nl/resource/m9d7-ebf2.json), alleen na een tik op de knop.
 - **Beweging** staat uit als de gebruiker *Verminder beweging* aan heeft.
 
+## Bewaren en herstellen
+- **Terugzetten** vult alleen aan wat ontbreekt, op basis van het id. Eerst zie je wat erbij komt. De ritten worden als laatste weggeschreven.
+- **Automatische back-up** gaat naar een map die je zelf kiest, bijvoorbeeld in iCloud Drive. Dat vraagt geen iCloud-recht van de app.
+  Er wordt 10 seconden na de laatste wijziging geschreven, en bij het verlaten van de app. De vorige versie blijft staan.
+  Een back-up zonder ritten of tankbeurten overschrijft nooit een gevulde, ook niet als je zelf alles hebt verwijderd.
+  Stond er bij het kiezen van de map al een back-up, dan blijft die apart bewaard.
+- **Toestemming Altijd** is optioneel en vraag je zelf aan in Instellingen. Alleen zolang een rit loopt, start iOS de app dan weer
+  na een grotere verplaatsing. Zonder Altijd werkt alles zoals voorheen.
+- **Logboek:** vaste meldingen met tijd en hooguit een foutcode, maximaal ongeveer 200 kB. Geen plaatsen, kenteken, standen of notities.
+  Je deelt het zelf.
+
+## Ritten corrigeren
+- **Toevoegen:** achteraf met tijden en kilometerstanden, of anders de afstand. Zo'n rit heet *Zelf ingevuld* en niet GPS.
+  Een ingetypt adres krijgt geen plek op de kaart.
+- **Samenvoegen** kan met de vorige rit als die hooguit 24 uur eerder eindigde. De vroegste rit houdt zijn id.
+- **Splitsen** kan op een lange pauze of een eigen tijdstip. De kilometerstand op het knippunt blijft onbekend.
+- **Volgorde van opslaan:** eerst de nieuwe route, dan de ritten, pas daarna wordt een oude route ingekort of verwijderd.
+  Een fout onderweg laat hooguit een stuk route dubbel achter.
+- **Sluitcontrole** stelt voor een gat een rit voor. Die wordt pas bewaard als jij hem hebt gecontroleerd.
+- **Adressen** van ritten en tankbeurten worden één voor één opgezocht, nieuwste eerst. Binnen 50 meter van een bekend adres
+  is geen aanvraag nodig. Na een fout wacht de app 5 minuten, daarna steeds het dubbele tot een uur.
+
 ## Privacy
 - Het kenteken staat alleen op de iPhone en gaat alleen op verzoek naar de RDW. Het hoort niet in deze repo.
 - De route staat alleen op de iPhone, is uit te zetten en verdwijnt samen met de rit.

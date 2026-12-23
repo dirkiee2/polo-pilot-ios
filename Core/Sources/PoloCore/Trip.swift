@@ -16,6 +16,9 @@ public struct Place: Codable, Equatable, Sendable {
         self.longitude = longitude
         self.address = address
     }
+
+    /// Een zelf ingetypt adres krijgt de coördinaten 0,0 en heeft dus geen echte plek.
+    public var hasLocation: Bool { latitude != 0 || longitude != 0 }
 }
 
 public struct Break: Codable, Equatable, Sendable {
@@ -51,6 +54,8 @@ public struct Trip: Codable, Identifiable, Equatable, Sendable {
     public var consumption: Double?
     public var pricePerLiter: Double?
     public var note: String
+    /// Achteraf zelf ingevoerd. De afstand zonder kilometerstanden komt dan niet uit GPS.
+    public var isManual: Bool
 
     public init(id: UUID = UUID(), purpose: TripPurpose = .personal, startedAt: Date, startOdometer: Int? = nil) {
         self.id = id
@@ -61,6 +66,7 @@ public struct Trip: Codable, Identifiable, Equatable, Sendable {
         hasGap = false
         breaks = []
         note = ""
+        isManual = false
     }
 
     /// Alleen velden met een vanzelfsprekende standaardwaarde mogen ontbreken.
@@ -81,6 +87,7 @@ public struct Trip: Codable, Identifiable, Equatable, Sendable {
         consumption = try values.decodeIfPresent(Double.self, forKey: .consumption)
         pricePerLiter = try values.decodeIfPresent(Double.self, forKey: .pricePerLiter)
         note = try values.decodeIfPresent(String.self, forKey: .note) ?? ""
+        isManual = try values.decodeIfPresent(Bool.self, forKey: .isManual) ?? false
     }
 
     public var odometerKm: Int? {

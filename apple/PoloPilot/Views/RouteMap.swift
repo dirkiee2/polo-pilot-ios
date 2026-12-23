@@ -5,7 +5,7 @@ import SwiftUI
 extension Place {
     /// Een zelf ingetypt adres heeft geen plek op de kaart.
     var coordinate: CLLocationCoordinate2D? {
-        latitude == 0 && longitude == 0 ? nil : CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+        hasLocation ? CLLocationCoordinate2D(latitude: latitude, longitude: longitude) : nil
     }
 }
 

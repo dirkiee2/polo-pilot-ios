@@ -61,6 +61,11 @@ enum Demo {
             trip.gpsMeters = km * 1000
             return trip
         }
+        if screen == "sluitcontrole" {
+            // Tussen deze zakelijke rit en de lange rit daarna ontbreken 162 km.
+            short.startOdometer = 46_900
+            short.endOdometer = 46_938
+        }
         return [long, short] + older
     }
 

@@ -1,14 +1,29 @@
 import PoloCore
 import SwiftUI
 
+/// Waar je in het tabblad Ritten heen kunt.
+enum LogRoute: Hashable {
+    case trip(UUID), check
+}
+
 struct LogScreen: View {
     @Environment(TripController.self) private var controller
     @State private var tripToDelete: Trip?
-    @State private var path: [UUID] = []
+    @State private var path: [LogRoute] = []
+    @State private var showsAdd = false
+    /// Alleen opnieuw berekend als de ritten veranderen.
+    @State private var issueCount = 0
 
     var body: some View {
         NavigationStack(path: $path) {
             List {
+                if issueCount > 0 {
+                    NavigationLink(value: LogRoute.check) {
+                        Label(issueCount == 1 ? "1 kilometerstand sluit niet aan" : "\(issueCount) kilometerstanden sluiten niet aan",
+                              systemImage: "exclamationmark.triangle.fill")
+                            .font(.subheadline).foregroundStyle(Color.warning)
+                    }
+                }
                 if !controller.trips.isEmpty {
                     Section {
                         LabeledContent("Zakelijk", value: total(.business))
@@ -20,7 +35,7 @@ struct LogScreen: View {
                 ForEach(months, id: \.start) { month in
                     Section {
                         ForEach(month.trips) { trip in
-                            NavigationLink(value: trip.id) { TripRow(trip: trip) }
+                            NavigationLink(value: LogRoute.trip(trip.id)) { TripRow(trip: trip) }
                                 .swipeActions {
                                     Button("Verwijder", systemImage: "trash") { tripToDelete = trip }.tint(.red)
                                 }
@@ -40,10 +55,18 @@ struct LogScreen: View {
                 }
             }
             .navigationTitle("Ritten")
-            .navigationDestination(for: UUID.self) { id in
-                if let trip = controller.trips.first(where: { $0.id == id }) { TripDetail(trip: trip) }
+            .navigationDestination(for: LogRoute.self) { route in
+                switch route {
+                case .check: OdometerCheckScreen()
+                case .trip(let id):
+                    // Na splitsen verandert de eindtijd. Dan beginnen de invoervelden en de kaart opnieuw.
+                    if let trip = controller.trips.first(where: { $0.id == id }) { TripDetail(trip: trip).id(trip.endedAt) }
+                }
             }
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Voeg een rit toe", systemImage: "plus") { showsAdd = true }
+                }
                 if !controller.trips.isEmpty {
                     ToolbarItem(placement: .topBarTrailing) {
                         ShareLink(item: CSVFile(name: "Ritten Polo Pilot", text: TripExport.csv(controller.trips)), preview: SharePreview("Ritten Polo Pilot")) {
@@ -52,6 +75,7 @@ struct LogScreen: View {
                     }
                 }
             }
+            .sheet(isPresented: $showsAdd) { AddTripSheet() }
             .alert("Rit verwijderen?", isPresented: Binding(get: { tripToDelete != nil }, set: { if !$0 { tripToDelete = nil } }), presenting: tripToDelete) { trip in
                 Button("Verwijder", role: .destructive) { controller.delete(trip) }
                 Button("Annuleer", role: .cancel) {}
@@ -59,8 +83,23 @@ struct LogScreen: View {
                 Text("De rit van \(Dutch.day(trip.startedAt)) verdwijnt uit je registratie.")
             }
         }
+        .onChange(of: controller.trips, initial: true) {
+            issueCount = OdometerCheck.issues(trips: controller.trips).count
+            // Een rit die is samengevoegd of verwijderd, gaat uit beeld.
+            path.removeAll { route in
+                guard case .trip(let id) = route else { return false }
+                return !controller.trips.contains { $0.id == id }
+            }
+        }
         #if DEBUG
-        .onAppear { if Demo.screen == "kaart", let id = controller.trips.first?.id { path = [id] } }
+        .onAppear {
+            switch Demo.screen {
+            case "kaart", "splitsen": if let id = controller.trips.first?.id { path = [.trip(id)] }
+            case "toevoegen": showsAdd = true
+            case "sluitcontrole": path = [.check]
+            default: break
+            }
+        }
         #endif
     }
 
@@ -162,7 +201,7 @@ private struct TripDetail: View {
                     ForEach(TripPurpose.allCases, id: \.self) { Text($0.label) }
                 }
                 .pickerStyle(.segmented)
-                LabeledContent("Kilometers volgens", value: trip.odometerKm != nil ? "Kilometerteller" : trip.hasGap ? "GPS, deels geschat" : "GPS")
+                LabeledContent("Kilometers volgens", value: trip.odometerKm != nil ? "Kilometerteller" : trip.isManual ? "Zelf ingevuld" : trip.hasGap ? "GPS, deels geschat" : "GPS")
                 LabeledContent("Vertrek", value: Dutch.clock(trip.startedAt))
                 if let end = trip.endedAt {
                     LabeledContent("Aankomst", value: Dutch.clock(end))
@@ -207,6 +246,7 @@ private struct TripDetail: View {
         .fullScreenCover(isPresented: $showsMap) {
             if let route { RouteMapScreen(trip: trip, route: route, refuels: refuels) }
         }
+        .modifier(TripEditMenu(trip: trip))
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle(Dutch.day(trip.startedAt))
         .navigationBarTitleDisplayMode(.inline)
@@ -232,7 +272,8 @@ private struct TripDetail: View {
             edit {
                 var place = $0[keyPath: path] ?? Place(latitude: 0, longitude: 0)
                 place.address = new
-                $0[keyPath: path] = place
+                // Zonder plek en zonder adres blijft er niets over om te bewaren.
+                $0[keyPath: path] = new.isEmpty && !place.hasLocation ? nil : place
             }
         })
     }

@@ -59,7 +59,26 @@ struct TripStore {
         return Backup(createdAt: date, trips: trips, refuels: refuels, car: car, routes: routes, photo: photo)
     }
 
+    /// Volgorde: eerst alles wat bij een rit hoort, als laatste de ritten zelf.
+    /// Breekt het halverwege af, dan vult nog eens terugzetten de rest aan.
+    func save(restore: Backup.Restore, photo: Data?) throws {
+        for (id, text) in restore.routes {
+            let file = routeFile(id)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        }
+        if let photo, !FileManager.default.fileExists(atPath: photoFile.path) { try save(photo: photo) }
+        try save(refuels: restore.refuels)
+        try save(car: restore.car)
+        try save(trips: restore.trips)
+    }
+
     // MARK: - Route
+
+    func existingRoutes() -> Set<UUID> {
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: folder.appending(path: "routes").path)) ?? []
+        return Set(files.compactMap { UUID(uuidString: String($0.prefix(36))) })
+    }
 
     /// Vult het routebestand aan. Alleen het nieuwe stuk wordt geschreven.
     func append(route points: [RoutePoint], to id: UUID) throws {
@@ -81,6 +100,20 @@ struct TripStore {
     }
 
     func deleteRoute(_ id: UUID) { try? FileManager.default.removeItem(at: routeFile(id)) }
+
+    /// De ruwe tekst, leeg als er geen route is. Een bestand dat er wel is maar niet te lezen is, geeft een fout.
+    func routeText(_ id: UUID) throws -> String {
+        let file = routeFile(id)
+        guard FileManager.default.fileExists(atPath: file.path) else { return "" }
+        return String(decoding: try Data(contentsOf: file), as: UTF8.self)
+    }
+
+    /// Vervangt de hele route in één keer.
+    func save(routeText: String, for id: UUID) throws {
+        let file = routeFile(id)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(routeText.utf8).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
 
     private func write<T: Encodable>(_ value: T, to file: URL) throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

@@ -31,15 +31,15 @@ Alleen kleine, goed te testen wijzigingen. Na de proefrit komen er alleen nog he
 **Klaar als:** een proefrit met vergrendelde iPhone compleet op de kaart staat en de Live Activity op het CarPlay-dashboard verschijnt.
 
 ## Fase 1: nooit iets kwijt
-- [ ] **Veilig bijwerken.** Komt er een verplicht veld bij, dan kan de app oude bestanden nu niet meer lezen. Elk bestand krijgt een versienummer, en een test opent voortaan de bestanden van build 3.
-- [ ] **Terugzetten** van dat bestand uit fase 0, met controle vooraf en zonder dubbele ritten.
-- [ ] **Automatische back-up** naar iCloud Drive na elke rit.
-- [ ] **Rit overleeft een herstart.** Sluit iOS de app tijdens het rijden, dan stopt de opname nu tot je hem opent. Met locatietoestemming *Altijd* kan iOS hem weer wekken.
-- [ ] **Ritten corrigeren:** achteraf toevoegen, splitsen en samenvoegen, met de route erbij.
-- [ ] **Sluitcontrole:** toon gaten en overlappingen tussen kilometerstanden, met een voorstel om ze te vullen.
-- [ ] **Adressen in een wachtrij.** Ook voor oudere ritten en tankbeurten, met rust na een fout.
-- [ ] **Logboek delen.** Een knop die technische gegevens zonder locaties deelt, zodat een fout uit de auto te onderzoeken is.
-- [ ] **Bijhouden van TestFlight.** Een build werkt 90 dagen. Een maandelijkse nieuwe build voorkomt dat de app stopt.
+- [x] **Veilig bijwerken.** Nieuwe velden hebben altijd een standaardwaarde, zodat oudere bestanden leesbaar blijven. Een test opent bij elke wijziging de bestanden van build 3.
+- [x] **Terugzetten** van dat bestand uit fase 0, met controle vooraf en zonder dubbele ritten.
+- [x] **Automatische back-up** na elke rit, naar een map die je zelf kiest, bijvoorbeeld in iCloud Drive.
+- [x] **Rit overleeft een herstart.** Sluit iOS de app tijdens het rijden, dan stopt de opname nu tot je hem opent. Met locatietoestemming *Altijd* kan iOS hem weer wekken.
+- [x] **Ritten corrigeren:** achteraf toevoegen, splitsen en samenvoegen, met de route erbij.
+- [x] **Sluitcontrole:** toon gaten en overlappingen tussen kilometerstanden, met een voorstel om ze te vullen.
+- [x] **Adressen in een wachtrij.** Ook voor oudere ritten en tankbeurten, met rust na een fout.
+- [x] **Logboek delen.** Een knop die technische gegevens zonder locaties deelt, zodat een fout uit de auto te onderzoeken is.
+- [x] **Bijhouden van TestFlight.** Een build werkt 90 dagen. Elke maand komt er een nieuwe, en de app waarschuwt twee weken voor het einde.
 
 **Klaar als:** een teruggezette back-up op een lege app exact dezelfde totalen geeft.
 

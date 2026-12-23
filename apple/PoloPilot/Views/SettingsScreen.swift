@@ -1,10 +1,12 @@
 import PoloCore
 import SwiftUI
+import UIKit
 
 struct SettingsScreen: View {
     @Environment(TripController.self) private var controller
     @Environment(Settings.self) private var settings
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         @Bindable var settings = settings
@@ -23,6 +25,7 @@ struct SettingsScreen: View {
                 } footer: {
                     Text("Geldt ook meteen voor de lopende rit.")
                 }
+                restartSection
                 Section {
                     Toggle("Spreek meldingen uit", isOn: $settings.speaks)
                     Button("Test de stem") { controller.testAnnouncement() }
@@ -50,14 +53,23 @@ struct SettingsScreen: View {
                 } footer: {
                     Text("De sleutel is alleen nodig voor Duitsland en blijft in de sleutelhanger van deze iPhone. Oostenrijk geeft alleen prijzen voor Super 95.")
                 }
-                BackupSection()
+                Section {
+                    NavigationLink { BackupScreen() } label: { Label("Back-up", systemImage: "externaldrive") }
+                } footer: {
+                    Text(controller.autoBackup.failure ?? "Bewaren, terugzetten en automatische back-up.")
+                }
                 Section {
                     Toggle("Bewaar de gereden route", isOn: $settings.recordsRoute)
-                    Text("Ritten, routes en tankbeurten staan alleen op deze iPhone en in je eigen reservekopie. Verwijder je een rit, dan verdwijnt de route ook. Kaarten, adressen en het tankstation komen van Apple.")
+                    Text("Ritten, routes en tankbeurten staan op deze iPhone, in je eigen reservekopie en in een back-up die je zelf maakt. Verwijder je een rit, dan verdwijnt de route ook. Kaarten, adressen en het tankstation komen van Apple.")
                 } header: {
                     Text("Privacy")
                 } footer: {
                     Text("Bereik is een schatting. Volg altijd het dashboard en de verkeersregels.")
+                }
+                Section {
+                    ShareLink(item: controller.logbook.file) { Label("Logboek delen", systemImage: "doc.text") }
+                } footer: {
+                    Text("Technische meldingen met tijd, om een fout te onderzoeken. Er staan geen locaties of kenteken in.")
                 }
             }
             .navigationTitle("Instellingen")
@@ -67,39 +79,22 @@ struct SettingsScreen: View {
             .onChange(of: settings.reserveKm) { controller.applySettings() }
         }
     }
-}
 
-private struct BackupSection: View {
-    @Environment(TripController.self) private var controller
-    @State private var file: URL?
-    @State private var isBusy = false
-    @State private var failed = false
-
-    var body: some View {
+    private var restartSection: some View {
         Section {
-            Button("Maak een back-up") { make() }
-                .disabled(isBusy)
-            if let file {
-                ShareLink(item: file) { Label("Bewaar of deel het bestand", systemImage: "square.and.arrow.up") }
-            }
-            if failed {
-                Text("De back-up maken lukt niet. Controleer de vrije ruimte op je iPhone.")
-                    .foregroundStyle(Color.warning)
+            if controller.wakesAfterRestart {
+                Label("Locatie staat op Altijd", systemImage: "checkmark.circle.fill")
+            } else if controller.canAskAlways {
+                Button("Blijf opnemen na een herstart") { controller.requestAlways() }
+            } else {
+                Button("Open Instellingen") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                }
             }
         } header: {
-            Text("Back-up")
+            Text("Na een herstart")
         } footer: {
-            Text("Hierin zitten je ritten, routes, tankbeurten en je auto met kenteken en foto. Een rit die nog loopt, zit er niet in. Bewaar het bestand zelf, bijvoorbeeld in Bestanden.")
-        }
-    }
-
-    private func make() {
-        isBusy = true
-        failed = false
-        file = nil
-        Task {
-            do { file = try await controller.backupFile() } catch { failed = true }
-            isBusy = false
+            Text("Sluit iOS de app tijdens een rit, dan stopt de opname. Met locatie op Altijd kan iOS de app weer starten en loopt de rit door. De app gebruikt dit alleen tijdens een rit.")
         }
     }
 }

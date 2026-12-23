@@ -6,13 +6,14 @@ import Security
 @MainActor
 @Observable
 final class Settings {
-    private let defaults: UserDefaults
+    let defaults: UserDefaults
 
     var reserveKm: Int { didSet { defaults.set(reserveKm, forKey: "reserveKm") } }
     var breakMinutes: Int { didSet { defaults.set(breakMinutes, forKey: "breakMinutes") } }
     var speaks: Bool { didSet { defaults.set(speaks, forKey: "speaks") } }
     var recordsRoute: Bool { didSet { defaults.set(recordsRoute, forKey: "recordsRoute") } }
     var grade: FuelGrade { didSet { defaults.set(grade.rawValue, forKey: "grade") } }
+    var askedAlways: Bool { didSet { defaults.set(askedAlways, forKey: "askedAlways") } }
     var tankerkoenigKey: String { didSet { Keychain.save(tankerkoenigKey) } }
 
     init(defaults: UserDefaults = .standard) {
@@ -22,6 +23,7 @@ final class Settings {
         speaks = defaults.object(forKey: "speaks") as? Bool ?? true
         recordsRoute = defaults.object(forKey: "recordsRoute") as? Bool ?? true
         grade = defaults.string(forKey: "grade").flatMap(FuelGrade.init) ?? .e10
+        askedAlways = defaults.bool(forKey: "askedAlways")
         tankerkoenigKey = Keychain.load() ?? ""
     }
 

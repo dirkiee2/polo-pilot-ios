@@ -20,6 +20,7 @@ struct CarScreen: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     header
+                    expiry(now)
                     CarView(photo: controller.carPhoto, isDriving: isDriving)
                     FuelGauge(fuel: controller.fuelEstimate, tripRange: controller.active?.rangeKm)
                     actions
@@ -58,6 +59,16 @@ struct CarScreen: View {
             if Demo.screen == "startvenster" { sheet = .start }
         }
         #endif
+    }
+
+    @ViewBuilder
+    private func expiry(_ now: Date) -> some View {
+        let built = Bundle.main.object(forInfoDictionaryKey: "BuildDate") as? String ?? ""
+        if let days = TestBuild.daysLeft(buildDate: built, now: now), days < 14 {
+            let left = days == 0 ? "verloopt vandaag" : "werkt nog \(days) \(days == 1 ? "dag" : "dagen")"
+            Label("Deze testversie \(left). Werk bij via TestFlight.", systemImage: "clock.badge.exclamationmark")
+                .font(.subheadline).foregroundStyle(Color.warning)
+        }
     }
 
     private var isDriving: Bool { controller.active.map { $0.pausedAt == nil } ?? false }

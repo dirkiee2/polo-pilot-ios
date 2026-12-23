@@ -210,6 +210,72 @@ private func settings() -> Settings { Settings(defaults: UserDefaults(suiteName:
         #expect(files.contains { $0.hasPrefix("ritten-onleesbaar-") })
     }
 
+    /// Een afgeronde rit van een half uur met elke minuut een routepunt.
+    private func drivenTrip(startingAt start: Date, latitude: Double, in store: TripStore) throws -> Trip {
+        var trip = Trip(startedAt: start)
+        trip.endedAt = start.addingTimeInterval(1800)
+        trip.gpsMeters = 30_000
+        let points = (0...30).map { minute in
+            RoutePoint(time: start.addingTimeInterval(Double(minute) * 60), latitude: latitude + Double(minute) * 0.009,
+                       longitude: 8, speed: 25)
+        }
+        try store.append(route: points, to: trip.id)
+        return trip
+    }
+
+    @Test func toegevoegdeRitBlijftBewaardOpVolgorde() throws {
+        let store = temporaryStore()
+        let controller = TripController(store: store, settings: settings())
+        var later = Trip(startedAt: Date(timeIntervalSince1970: 1_780_000_000))
+        later.endedAt = later.startedAt.addingTimeInterval(600)
+        later.gpsMeters = 5000
+        later.isManual = true
+        var earlier = later
+        earlier.id = UUID()
+        earlier.startedAt = later.startedAt.addingTimeInterval(-86_400)
+        earlier.endedAt = earlier.startedAt.addingTimeInterval(600)
+        #expect(controller.add(earlier))
+        #expect(controller.add(later))
+        #expect(TripController(store: store, settings: settings()).trips == [later, earlier])
+    }
+
+    @Test func samenvoegenHoudtDeRouteVanBeideRitten() async throws {
+        let store = temporaryStore()
+        let controller = TripController(store: store, settings: settings())
+        let start = Date(timeIntervalSince1970: 1_780_000_000)
+        let first = try drivenTrip(startingAt: start, latitude: 50, in: store)
+        let second = try drivenTrip(startingAt: start.addingTimeInterval(3600), latitude: 50.27, in: store)
+        controller.add(first)
+        controller.add(second)
+        #expect(await controller.merge(second, first))
+
+        let reloaded = TripController(store: store, settings: settings())
+        #expect(reloaded.trips.map(\.id) == [first.id])
+        #expect(reloaded.trips.first?.endedAt == second.endedAt)
+        #expect(reloaded.trips.first?.gpsMeters == 60_000)
+        #expect(await reloaded.route(of: first.id).points.count == 62)
+        #expect(await reloaded.route(of: second.id).points.isEmpty)
+    }
+
+    @Test func splitsenVerdeeltDeRouteOverTweeRitten() async throws {
+        let store = temporaryStore()
+        let controller = TripController(store: store, settings: settings())
+        let start = Date(timeIntervalSince1970: 1_780_000_000)
+        let trip = try drivenTrip(startingAt: start, latitude: 50, in: store)
+        controller.add(trip)
+        #expect(await !controller.split(trip, at: start))
+        #expect(await controller.split(trip, at: start.addingTimeInterval(900)))
+
+        let reloaded = TripController(store: store, settings: settings())
+        #expect(reloaded.trips.count == 2)
+        let second = try #require(reloaded.trips.first), first = try #require(reloaded.trips.last)
+        #expect(first.id == trip.id && second.id != trip.id)
+        #expect(first.gpsMeters + second.gpsMeters == 30_000)
+        let firstRoute = await reloaded.route(of: first.id), secondRoute = await reloaded.route(of: second.id)
+        #expect(firstRoute.points.count == 15)
+        #expect(secondRoute.points.count == 16)
+    }
+
     @Test func instellingWerktDoorInLopendeRit() {
         let controller = TripController(store: temporaryStore(), settings: settings())
         controller.start(TripStart(rangeKm: 300, stopKm: 200))
@@ -251,5 +317,106 @@ private func settings() -> Settings { Settings(defaults: UserDefaults(suiteName:
         renderer.scale = 2
         let data = try #require(renderer.uiImage?.pngData())
         Attachment.record(data, named: "polo-pilot-carplay.png")
+    }
+}
+
+/// Bij `RitTests`, omdat elke nieuwe controller de pauzeknop van de widget overneemt.
+extension RitTests {
+    /// Een controller met een afgeronde rit met route en een tankbeurt.
+    private func filled(in store: TripStore = temporaryStore()) -> TripController {
+        let controller = TripController(store: store, settings: settings())
+        controller.start(TripStart(odometer: 48_000))
+        let now = Date()
+        controller.receive([
+            GeoSample(time: now, latitude: 50, longitude: 8, accuracy: 5, speed: 30),
+            GeoSample(time: now.addingTimeInterval(4), latitude: 50.0018, longitude: 8, accuracy: 5, speed: 30),
+        ])
+        controller.finish(odometer: 48_100, consumption: 5.9, price: 1.8)
+        controller.save(Refuel(date: now, liters: 38, total: 70))
+        return controller
+    }
+
+    private func temporaryFolder() throws -> URL {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+
+    @Test func terugzettenOpLegeAppGeeftAllesTerugEnMaarEenKeer() async throws {
+        let source = temporaryStore()
+        let original = filled(in: source)
+        let id = try #require(original.trips.first?.id)
+        let file = try temporaryFolder().appending(path: "back-up.json")
+        try source.backup(trips: original.trips, refuels: original.refuels, car: original.car, at: Date()).encoded().write(to: file)
+
+        let store = temporaryStore()
+        let empty = TripController(store: store, settings: settings())
+        let (backup, plan) = try await empty.inspect(backup: file)
+        #expect(plan.newTrips == 1)
+        #expect(plan.newRefuels == 1)
+        #expect(empty.trips.isEmpty)
+        #expect(empty.apply(backup))
+        #expect(empty.trips == original.trips)
+        #expect(empty.refuels == original.refuels)
+        #expect(await empty.route(of: id) == original.route(of: id))
+        #expect(TripController(store: store, settings: settings()).trips == original.trips)
+
+        let (_, again) = try await empty.inspect(backup: file)
+        #expect(again.newTrips == 0)
+        #expect(again.newRefuels == 0)
+        #expect(again.alreadyPresent == 2)
+        #expect(empty.apply(backup))
+        #expect(empty.trips.count == 1)
+        #expect(empty.refuels.count == 1)
+    }
+
+    @Test func automatischeBackupSchrijftEnOverschrijftNietMetLeeg() async throws {
+        let controller = filled()
+        let folder = try temporaryFolder()
+        await controller.autoBackup.choose(folder)
+        #expect(controller.autoBackup.failure == nil)
+        #expect(controller.autoBackup.lastSuccess != nil)
+        let file = folder.appending(path: BackupFiles.name)
+        #expect(try Backup.decode(Data(contentsOf: file)).trips == controller.trips)
+
+        controller.delete(try #require(controller.trips.first))
+        await controller.autoBackup.write()
+        #expect(controller.autoBackup.failure != nil)
+        #expect(try Backup.decode(Data(contentsOf: file)).trips.count == 1)
+        controller.autoBackup.stop()
+        #expect(!controller.autoBackup.isOn)
+    }
+
+    @Test func eenBestaandeBackupBlijftBewaardBijHetKiezenVanDeMap() async throws {
+        let folder = try temporaryFolder()
+        let first = filled()
+        await first.autoBackup.choose(folder)
+        let second = filled()
+        await second.autoBackup.choose(folder)
+        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        #expect(names.contains { $0.hasPrefix("PoloPilot-back-up-eerder-") })
+        #expect(names.contains(BackupFiles.previousName))
+    }
+
+    @Test func logboekBevatGeenPlaatsenOfStanden() throws {
+        let controller = filled()
+        controller.logbook.flush()
+        let text = try String(contentsOf: controller.logbook.file, encoding: .utf8)
+        #expect(text.contains("rit gestart"))
+        #expect(text.contains("rit afgerond"))
+        for secret in ["50.0018", "50,0018", "48000", "48.000", "48100"] {
+            #expect(!text.contains(secret))
+        }
+    }
+
+    @Test func logboekBlijftKlein() throws {
+        var logbook = Logbook(file: URL.temporaryDirectory.appending(path: UUID().uuidString))
+        logbook.maxBytes = 1000
+        for number in 0..<100 { logbook.log("regel", code: number) }
+        logbook.flush()
+        let text = try String(contentsOf: logbook.file, encoding: .utf8)
+        #expect(text.utf8.count <= 1000)
+        #expect(text.hasSuffix("regel (99)\n"))
+        #expect(!text.contains("regel (0)"))
     }
 }

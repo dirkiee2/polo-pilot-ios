@@ -26,16 +26,19 @@ extension TripStart {
 @Observable
 final class TripController: NSObject {
     private(set) var active: ActiveTrip?
-    private(set) var trips: [Trip] = []
-    private(set) var refuels: [Refuel] = []
-    private(set) var car = Car()
-    private(set) var carPhoto: UIImage?
+    private(set) var trips: [Trip] = [] { didSet { if trips != oldValue { autoBackup.schedule() } } }
+    private(set) var refuels: [Refuel] = [] { didSet { if refuels != oldValue { autoBackup.schedule() } } }
+    private(set) var car = Car() { didSet { if car != oldValue { autoBackup.schedule() } } }
+    private(set) var carPhoto: UIImage? { didSet { if carPhoto != oldValue { autoBackup.schedule() } } }
     private(set) var authorization: CLAuthorizationStatus
     private(set) var isPrecise = true
     private(set) var isTracking = false
     var problem: String?
+    private let addresses = AddressBook()
 
     let settings: Settings
+    let logbook: Logbook
+    let autoBackup: AutoBackup
     private let store: TripStore
     private let display: LiveTripDisplay
     private let announcer: Announcer
@@ -43,6 +46,9 @@ final class TripController: NSObject {
     private var backgroundSession: CLBackgroundActivitySession?
     private var clock: Task<Void, Never>?
     private var lastSave = Date.distantPast
+    /// Een bestand was niet te lezen, bijvoorbeeld vlak na een herstart van de iPhone. Later opnieuw proberen.
+    private var needsReload = false
+    private var lastGPSError: Int?
     /// Iedereen die op de eerstvolgende positie wacht.
     private var locationRequests: [CheckedContinuation<CLLocation?, Never>] = []
     private var locationTimeout: Task<Void, Never>?
@@ -52,7 +58,10 @@ final class TripController: NSObject {
         self.settings = settings
         let announcer = Announcer()
         self.announcer = announcer
-        display = LiveTripDisplay(announcer: announcer)
+        let logbook = Logbook(file: store.folder.appending(path: "logboek.txt"))
+        self.logbook = logbook
+        autoBackup = AutoBackup(store: store, defaults: settings.defaults, logbook: logbook)
+        display = LiveTripDisplay(announcer: announcer, logbook: logbook)
         authorization = manager.authorizationStatus
         super.init()
         manager.delegate = self
@@ -60,17 +69,40 @@ final class TripController: NSObject {
         manager.desiredAccuracy = kCLLocationAccuracyBest
         manager.distanceFilter = 25
         manager.pausesLocationUpdatesAutomatically = false
-        do { trips = try store.loadTrips() } catch { problem = "De eerdere ritten zijn onleesbaar. Het bestand is apart bewaard." }
-        do { refuels = try store.loadRefuels() } catch { problem = "De tankbeurten zijn onleesbaar. Het bestand is apart bewaard." }
-        do { car = try store.loadCar() ?? Car() } catch { problem = "De gegevens van je auto zijn onleesbaar. Vul ze opnieuw in." }
-        carPhoto = store.loadPhoto().flatMap(UIImage.init)
-        do { active = try store.loadActive() } catch { problem = "De lopende rit is onleesbaar. Het bestand is apart bewaard." }
+        load()
+        logbook.log(active == nil ? "app gestart" : "app gestart met lopende rit")
+        logbook.log(Self.describe(authorization))
+        autoBackup.content = { [weak self] in
+            self.map { AutoBackup.Content(trips: $0.trips, refuels: $0.refuels, car: $0.car) }
+        }
         BreakRelay.handler = { [weak self] paused in
             guard let self, setBreak(paused) else { return false }
             await display.settle()
             return true
         }
-        if active != nil { beginTracking() } else { display.end(last: lastTrip) }
+        if active != nil {
+            beginTracking()
+        } else {
+            watchForRestart()
+            display.end(last: lastTrip)
+        }
+    }
+
+    private func load() {
+        func read(_ message: String, _ work: () throws -> Void) {
+            do { try work() } catch {
+                problem = message
+                // Een onleesbare inhoud is al apart gezet. Elke andere fout kan later wel lukken.
+                if !(error is DecodingError) { needsReload = true }
+                logbook.log("leesfout", code: (error as NSError).code)
+            }
+        }
+        read("De eerdere ritten zijn onleesbaar. Het bestand is apart bewaard.") { trips = try store.loadTrips() }
+        read("De tankbeurten zijn onleesbaar. Het bestand is apart bewaard.") { refuels = try store.loadRefuels() }
+        read("De gegevens van je auto zijn onleesbaar. Vul ze opnieuw in.") { car = try store.loadCar() ?? Car() }
+        carPhoto = store.loadPhoto().flatMap(UIImage.init)
+        // Een rit die al loopt, is nieuwer dan het bestand.
+        if active == nil { read("De lopende rit is onleesbaar. Het bestand is apart bewaard.") { active = try store.loadActive() } }
     }
 
     var status: TripStatus? { active.map { TripStatus($0, at: Date()) } }
@@ -100,6 +132,7 @@ final class TripController: NSObject {
         if let range = input.rangeKm { new.setRange(km: range, at: now) }
         new.setStop(km: input.stopKm, name: input.stopName, at: now)
         active = new
+        logbook.log("rit gestart")
         beginTracking()
         changed(force: true)
         if let status { display.renew(status, tripID: new.trip.id, always: true) }
@@ -114,6 +147,7 @@ final class TripController: NSObject {
     func setBreak(_ paused: Bool) -> Bool {
         guard active != nil else { return false }
         if paused { active?.pause(at: Date()) } else { active?.resume(at: Date()) }
+        logbook.log(paused ? "rit gepauzeerd" : "rit hervat")
         if !paused { beginTracking() }
         changed(force: true)
         // Elke pauze geeft een verse Live Activity, zodat de limiet van 8 uur op een lange rit niet in zicht komt.
@@ -144,14 +178,16 @@ final class TripController: NSObject {
         trip.pricePerLiter = price
         let updated = [trip] + trips
         // Eerst de rit veilig wegschrijven, daarna pas de lopende rit wissen.
-        guard save({ try store.save(trips: updated) }) else { return }
+        guard save(trips: updated) else { return }
         trips = updated
+        logbook.log("rit afgerond")
         close()
         Task { await fillAddresses() }
     }
 
     func discard() {
         if let id = active?.trip.id { store.deleteRoute(id) }
+        logbook.log("rit weggegooid")
         close()
     }
 
@@ -159,6 +195,7 @@ final class TripController: NSObject {
         active = nil
         save { try store.save(active: nil) }
         endTracking()
+        watchForRestart()
         announcer.cancelBreak()
         display.end(last: lastTrip)
     }
@@ -168,15 +205,86 @@ final class TripController: NSObject {
     private func update(_ trip: Trip) {
         guard let index = trips.firstIndex(where: { $0.id == trip.id }), trips[index] != trip else { return }
         trips[index] = trip
-        save { try store.save(trips: trips) }
+        save(trips: trips)
     }
 
     func delete(_ trip: Trip) {
         trips.removeAll { $0.id == trip.id }
-        guard save({ try store.save(trips: trips) }) else { return }
+        guard save(trips: trips) else { return }
         store.deleteRoute(trip.id)
         if active == nil { display.end(last: lastTrip) }
     }
+
+    /// Een achteraf ingevoerde rit.
+    @discardableResult
+    func add(_ trip: Trip) -> Bool {
+        let updated = Self.newestFirst(trips + [trip])
+        guard save(trips: updated) else { return false }
+        trips = updated
+        if active == nil { display.end(last: lastTrip) }
+        return true
+    }
+
+    /// Voegt twee ritten met hun routes samen onder het id van de vroegste.
+    /// Eerst de nieuwe route, dan de rittenlijst, pas daarna verdwijnt de oude route.
+    @discardableResult
+    func merge(_ a: Trip, _ b: Trip) async -> Bool {
+        let store = store, idA = a.id, idB = b.id
+        let read = Task.detached {
+            let textA = try store.routeText(idA), textB = try store.routeText(idB)
+            return (a: textA, b: textB, both: Route.merged(textA, textB))
+        }
+        guard let texts = try? await read.value else { return routeUnreadable() }
+        // Tijdens het lezen kan er iets zijn veranderd, dus reken met de ritten van nu.
+        guard let nowA = trips.first(where: { $0.id == idA }), let nowB = trips.first(where: { $0.id == idB }),
+              let merged = TripEditing.merge(nowA, nowB) else { return false }
+        let absorbed = merged.id == idA ? idB : idA
+        let previous = merged.id == idA ? texts.a : texts.b
+        if !texts.both.isEmpty {
+            guard save({ try store.save(routeText: texts.both, for: merged.id) }) else { return false }
+        }
+        let updated = Self.newestFirst(trips.filter { $0.id != idA && $0.id != idB } + [merged])
+        guard save(trips: updated) else {
+            // De ritten zijn niet veranderd, dus de route van de eerste ook niet.
+            if previous.isEmpty { store.deleteRoute(merged.id) } else { try? store.save(routeText: previous, for: merged.id) }
+            return false
+        }
+        trips = updated
+        store.deleteRoute(absorbed)
+        if active == nil { display.end(last: lastTrip) }
+        return true
+    }
+
+    /// Knipt een rit in twee. Het eerste deel houdt het id, het tweede krijgt een nieuw id.
+    @discardableResult
+    func split(_ trip: Trip, at time: Date) async -> Bool {
+        let store = store, id = trip.id
+        let read = Task.detached { Route(text: try store.routeText(id)) }
+        guard let route = try? await read.value else { return routeUnreadable() }
+        guard let current = trips.first(where: { $0.id == id }),
+              let parts = TripEditing.split(current, at: time, route: route) else { return false }
+        let halves = route.split(at: parts.second.startedAt)
+        if !halves.second.isEmpty {
+            guard save({ try store.save(routeText: halves.second, for: parts.second.id) }) else { return false }
+        }
+        let updated = Self.newestFirst(trips.filter { $0.id != current.id } + [parts.first, parts.second])
+        guard save(trips: updated) else {
+            store.deleteRoute(parts.second.id)
+            return false
+        }
+        trips = updated
+        // Pas nu de oude route inkorten. Mislukt dat, dan staat er een stuk te veel op de kaart en is er niets weg.
+        if !halves.second.isEmpty { save { try store.save(routeText: halves.first, for: current.id) } }
+        if active == nil { display.end(last: lastTrip) }
+        return true
+    }
+
+    private func routeUnreadable() -> Bool {
+        problem = "De route is niet te lezen. Je ritten zijn niet veranderd."
+        return false
+    }
+
+    private static func newestFirst(_ trips: [Trip]) -> [Trip] { trips.sorted { $0.startedAt > $1.startedAt } }
 
     /// Leest de route buiten het hoofdscherm om, want een dag rijden is een flink bestand.
     func route(of id: UUID) async -> Route {
@@ -194,6 +302,31 @@ final class TripController: NSObject {
             try data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
             return file
         }.value
+    }
+
+    // MARK: - Terugzetten
+
+    /// Leest een back-upbestand en rekent uit wat erbij zou komen. Er verandert nog niets.
+    func inspect(backup url: URL) async throws -> (Backup, Backup.Restore) {
+        let backup = try await Task.detached { try Backup.decode(BackupFiles.read(url)) }.value
+        return (backup, plan(restoring: backup))
+    }
+
+    /// Rekent opnieuw, want sinds de controle kan er een rit zijn bijgekomen. De lopende rit blijft zoals hij is.
+    func apply(_ backup: Backup) -> Bool {
+        let restore = plan(restoring: backup)
+        guard !needsReload, save({ try store.save(restore: restore, photo: backup.photo) }) else { return false }
+        trips = restore.trips
+        refuels = restore.refuels
+        car = restore.car
+        carPhoto = store.loadPhoto().flatMap(UIImage.init)
+        logbook.log("back-up teruggezet")
+        if active == nil { display.end(last: lastTrip) }
+        return true
+    }
+
+    private func plan(restoring backup: Backup) -> Backup.Restore {
+        backup.restore(into: trips, refuels: refuels, car: car, existingRoutes: store.existingRoutes())
     }
 
     // MARK: - Auto
@@ -215,7 +348,7 @@ final class TripController: NSObject {
     @discardableResult
     func save(_ refuel: Refuel, rangeKm: Double? = nil) -> Bool {
         let updated = (refuels.filter { $0.id != refuel.id } + [refuel]).sorted { $0.date > $1.date }
-        guard save({ try store.save(refuels: updated) }) else { return false }
+        guard save(refuels: updated) else { return false }
         refuels = updated
         if let rangeKm, active != nil {
             active?.setRange(km: rangeKm, at: Date())
@@ -226,7 +359,7 @@ final class TripController: NSObject {
 
     func delete(_ refuel: Refuel) {
         let updated = refuels.filter { $0.id != refuel.id }
-        if save({ try store.save(refuels: updated) }) { refuels = updated }
+        if save(refuels: updated) { refuels = updated }
     }
 
     func refuels(during trip: Trip) -> [Refuel] {
@@ -252,17 +385,8 @@ final class TripController: NSObject {
                                           address: nearest.address?.fullAddress.replacingOccurrences(of: "\n", with: ", ")))
     }
 
-    /// Zoekt ontbrekende adressen op. Zonder bereik lukt dat bij een volgende keer openen.
-    func fillAddresses() async {
-        for trip in trips.prefix(20) {
-            if let place = trip.start, place.address == nil, let found = await Self.address(of: place) {
-                edit(trip.id) { $0.start?.address = found }
-            }
-            if let place = trip.end, place.address == nil, let found = await Self.address(of: place) {
-                edit(trip.id) { $0.end?.address = found }
-            }
-        }
-    }
+    /// Zoekt ontbrekende adressen van ritten en tankbeurten op.
+    func fillAddresses() async { await addresses.run(self) }
 
     func edit(_ id: UUID, _ change: (inout Trip) -> Void) {
         guard var trip = trips.first(where: { $0.id == id }) else { return }
@@ -270,16 +394,16 @@ final class TripController: NSObject {
         update(trip)
     }
 
-    private static func address(of place: Place) async -> String? {
-        let location = CLLocation(latitude: place.latitude, longitude: place.longitude)
-        guard let request = MKReverseGeocodingRequest(location: location),
-              let item = try? await request.mapItems.first else { return nil }
-        return item.address?.fullAddress.replacingOccurrences(of: "\n", with: ", ")
-    }
-
     // MARK: - Levensloop
 
     func becameActive() {
+        logbook.log("app in beeld")
+        if needsReload {
+            needsReload = false
+            problem = nil
+            load()
+        }
+        autoBackup.retryIfNeeded()
         if let active {
             // Een GPS-sessie die op de achtergrond begon, kan door iOS beperkt zijn. In beeld start hij opnieuw.
             if active.idleSeconds(at: Date()) < ActiveTrip.abandonSeconds {
@@ -292,7 +416,41 @@ final class TripController: NSObject {
         Task { await fillAddresses() }
     }
 
-    func enteredBackground() { saveActive() }
+    func enteredBackground() {
+        saveActive()
+        autoBackup.flush()
+    }
+
+    // MARK: - Opnemen na een herstart
+
+    var wakesAfterRestart: Bool { authorization == .authorizedAlways }
+    /// iOS toont de vraag om Altijd maar één keer. Daarna kan het alleen nog via Instellingen.
+    var canAskAlways: Bool { !settings.askedAlways && (authorization == .notDetermined || authorization == .authorizedWhenInUse) }
+
+    func requestAlways() {
+        settings.askedAlways = true
+        manager.requestAlwaysAuthorization()
+    }
+
+    /// Met Altijd start iOS een afgesloten app weer na een grotere verplaatsing. Alleen zolang er een rit loopt.
+    private func watchForRestart() {
+        if let active, authorization == .authorizedAlways, active.idleSeconds(at: Date()) < ActiveTrip.abandonSeconds {
+            manager.startMonitoringSignificantLocationChanges()
+        } else {
+            manager.stopMonitoringSignificantLocationChanges()
+        }
+    }
+
+    private static func describe(_ status: CLAuthorizationStatus) -> StaticString {
+        switch status {
+        case .authorizedAlways: "toestemming locatie: altijd"
+        case .authorizedWhenInUse: "toestemming locatie: bij gebruik"
+        case .denied: "toestemming locatie: geweigerd"
+        case .restricted: "toestemming locatie: beperkt"
+        case .notDetermined: "toestemming locatie: nog niet gevraagd"
+        @unknown default: "toestemming locatie: onbekend"
+        }
+    }
 
     private func beginTracking() {
         guard active != nil else { return }
@@ -303,7 +461,9 @@ final class TripController: NSObject {
             manager.showsBackgroundLocationIndicator = true
             backgroundSession = CLBackgroundActivitySession()
             manager.startUpdatingLocation()
+            logbook.log("tracking begonnen")
         }
+        watchForRestart()
         if clock == nil {
             // In de file komen er geen nieuwe GPS-punten. De klok houdt de pauzemelding dan op tijd.
             clock = Task { [weak self] in
@@ -321,6 +481,7 @@ final class TripController: NSObject {
         manager.allowsBackgroundLocationUpdates = false
         backgroundSession?.invalidate()
         backgroundSession = nil
+        if isTracking { logbook.log("tracking gestopt") }
         isTracking = false
         clock?.cancel()
         clock = nil
@@ -334,6 +495,7 @@ final class TripController: NSObject {
             if isTracking {
                 if current.pausedAt == nil { active?.pause(at: current.arrival(at: now)) }
                 endTracking()
+                watchForRestart()
                 changed(force: true)
             }
             return
@@ -355,7 +517,11 @@ final class TripController: NSObject {
             case .lowRange(let km):
                 announce("Bereik laag", "Nog ongeveer \(km) km. Kijk op het dashboard en ga tanken.",
                          spoken: "Je geschatte bereik is nog \(km) kilometer. Tijd om te tanken.")
-            case .automaticBreak, .automaticResume:
+            case .automaticBreak:
+                logbook.log("rit gepauzeerd na stilstand")
+                changed(force: true)
+            case .automaticResume:
+                logbook.log("rit hervat door wegrijden")
                 changed(force: true)
             case .stillParked:
                 announcer.notify("Ben je aangekomen?", "Rond je rit af in Polo Pilot, of rijd straks gewoon verder.", id: "aankomst")
@@ -409,11 +575,27 @@ final class TripController: NSObject {
     }
 
     @discardableResult
+    private func save(trips list: [Trip]) -> Bool { saveList { try store.save(trips: list) } }
+
+    @discardableResult
+    private func save(refuels list: [Refuel]) -> Bool { saveList { try store.save(refuels: list) } }
+
+    /// Was een bestand nog niet te lezen, dan is de lijst in de app niet compleet en mag hij het bestand niet overschrijven.
+    private func saveList(_ work: () throws -> Void) -> Bool {
+        guard !needsReload else {
+            problem = "Je gegevens zijn nog niet geladen. Sluit de app en open hem opnieuw."
+            return false
+        }
+        return save(work)
+    }
+
+    @discardableResult
     private func save(_ work: () throws -> Void) -> Bool {
         do {
             try work()
             return true
         } catch {
+            logbook.log("opslagfout", code: (error as NSError).code)
             problem = "Opslaan lukt niet. Controleer de vrije ruimte op je iPhone."
             return false
         }
@@ -486,6 +668,7 @@ extension TripController: CLLocationManagerDelegate {
                       accuracy: $0.horizontalAccuracy, speed: $0.speed >= 0 ? $0.speed : nil)
         }
         Task { @MainActor in
+            self.lastGPSError = nil
             if let last = samples.last { self.answer(CLLocation(latitude: last.latitude, longitude: last.longitude)) }
             self.receive(samples)
         }
@@ -495,8 +678,10 @@ extension TripController: CLLocationManagerDelegate {
         let status = manager.authorizationStatus
         let precise = manager.accuracyAuthorization == .fullAccuracy
         Task { @MainActor in
+            if status != self.authorization { self.logbook.log(Self.describe(status)) }
             self.authorization = status
             self.isPrecise = precise
+            self.watchForRestart()
             if self.hasLocationAccess {
                 if self.active != nil, !self.isTracking, self.active?.pausedAt == nil { self.beginTracking() }
                 if !self.locationRequests.isEmpty { self.requestLocation() }
@@ -511,6 +696,12 @@ extension TripController: CLLocationManagerDelegate {
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        Task { @MainActor in self.answer(nil) }
+        let code = (error as NSError).code
+        Task { @MainActor in
+            // Zonder ontvangst herhaalt iOS dezelfde fout; één regel per soort is genoeg.
+            if code != self.lastGPSError { self.logbook.log("gps-fout", code: code) }
+            self.lastGPSError = code
+            self.answer(nil)
+        }
     }
 }

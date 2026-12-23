@@ -10,13 +10,17 @@ final class LiveTripDisplay {
     private static let renewReminder: TimeInterval = 7 * 3600
 
     private let announcer: Announcer
+    private let logbook: Logbook
     private var queue: Task<Void, Never>?
     private var lastSignature = ""
     private var lastUpdate = Date.distantPast
     private var lastWidgetSignature = ""
     private var lastWidgetReload = Date.distantPast
 
-    init(announcer: Announcer) { self.announcer = announcer }
+    init(announcer: Announcer, logbook: Logbook) {
+        self.announcer = announcer
+        self.logbook = logbook
+    }
 
     func show(_ status: TripStatus, tripID: UUID, alert: (title: String, body: String)? = nil, force: Bool = false) {
         saveWidget(WidgetSnapshot(status: status), signature: status.signature, force: force || alert != nil)
@@ -35,12 +39,20 @@ final class LiveTripDisplay {
 
     /// Start een nieuwe Live Activity als die ontbreekt of te oud wordt. Kan alleen met de app in beeld of via een knop.
     func renew(_ status: TripStatus, tripID: UUID, always: Bool = false) {
-        enqueue { [announcer] in
-            guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        enqueue { [announcer, logbook] in
+            guard ActivityAuthorizationInfo().areActivitiesEnabled else {
+                logbook.log("live activity staat uit")
+                return
+            }
             let isFresh = Activity<TripAttributes>.activities.contains {
                 $0.attributes.tripID == tripID && Self.isVisible($0) && Date().timeIntervalSince($0.attributes.shownAt) < Self.renewAfter
             }
-            guard always || !isFresh, await Self.replace(status, tripID: tripID) else { return }
+            guard always || !isFresh else { return }
+            guard await Self.replace(status, tripID: tripID) else {
+                logbook.log("live activity geweigerd")
+                return
+            }
+            logbook.log("live activity gestart")
             announcer.scheduleRenewal(after: Self.renewReminder)
         }
     }
