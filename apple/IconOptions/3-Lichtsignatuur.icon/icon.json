@@ -1,0 +1,291 @@
+{
+  "color-space-for-untagged-svg-colors": "display-p3",
+  "features": [
+    "refractivity",
+    "specular-location"
+  ],
+  "fill-specializations": [
+    {
+      "value": {
+        "linear-gradient": [
+          "display-p3:0.10000,0.22000,0.44000,1.00000",
+          "display-p3:0.03200,0.05000,0.10500,1.00000"
+        ]
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "display-p3:0.03800,0.05600,0.10500,1.00000",
+          "display-p3:0.01200,0.01600,0.02800,1.00000"
+        ]
+      }
+    }
+  ],
+  "groups": [
+    {
+      "blur-material": 0.2,
+      "layers": [
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "display-p3:1.00000,1.00000,1.00000,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "display-p3:0.98000,0.99500,1.00000,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-gray:1.00000,1.00000"
+              }
+            }
+          ],
+          "glass": true,
+          "image-name": "led-signature.svg",
+          "name": "LED Light Signature"
+        },
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "display-p3:0.56000,0.86000,1.00000,1.00000",
+                  "display-p3:0.26000,0.66000,1.00000,1.00000"
+                ]
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "display-p3:0.46000,0.80000,1.00000,1.00000",
+                  "display-p3:0.22000,0.58000,0.96000,1.00000"
+                ]
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-gray:0.92000,1.00000"
+              }
+            }
+          ],
+          "glass": true,
+          "image-name": "pilot-emblem.svg",
+          "name": "Pilot Medallion"
+        }
+      ],
+      "lighting": "individual",
+      "name": "Headlights & Emblem",
+      "refractivity": {
+        "depth": 0.42,
+        "enabled": true,
+        "strength": 0.48
+      },
+      "shadow-specializations": [
+        {
+          "value": {
+            "kind": "layer-color",
+            "opacity": 0.55
+          }
+        },
+        {
+          "appearance": "dark",
+          "value": {
+            "kind": "layer-color",
+            "opacity": 0.65
+          }
+        },
+        {
+          "appearance": "tinted",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.35
+          }
+        }
+      ],
+      "specular": true,
+      "specular-highlight-placement": "inside",
+      "translucency": {
+        "enabled": true,
+        "value": 0.14
+      }
+    },
+    {
+      "blur-material": 0.46,
+      "layers": [
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "display-p3:0.14000,0.34000,0.68000,1.00000",
+                  "display-p3:0.06000,0.13000,0.28000,1.00000"
+                ]
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "display-p3:0.09000,0.20000,0.42000,1.00000",
+                  "display-p3:0.03500,0.06500,0.14500,1.00000"
+                ]
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-gray:0.24000,1.00000"
+              }
+            }
+          ],
+          "glass": true,
+          "image-name": "front-visor.svg",
+          "name": "Glass Grille Visor",
+          "opacity-specializations": [
+            {
+              "value": 0.72
+            },
+            {
+              "appearance": "dark",
+              "value": 0.78
+            },
+            {
+              "appearance": "tinted",
+              "value": 0.32
+            }
+          ]
+        }
+      ],
+      "lighting": "combined",
+      "name": "Front Visor",
+      "refractivity": {
+        "depth": 0.66,
+        "enabled": true,
+        "strength": 0.72
+      },
+      "shadow-specializations": [
+        {
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.5
+          }
+        },
+        {
+          "appearance": "dark",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.62
+          }
+        },
+        {
+          "appearance": "tinted",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.35
+          }
+        }
+      ],
+      "specular": true,
+      "specular-highlight-placement": "outside",
+      "translucency": {
+        "enabled": true,
+        "value": 0.56
+      }
+    },
+    {
+      "blur-material": 0.34,
+      "layers": [
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "display-p3:0.72000,0.88000,1.00000,1.00000",
+                  "display-p3:0.26000,0.52000,0.86000,1.00000"
+                ]
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "display-p3:0.46000,0.72000,0.98000,1.00000",
+                  "display-p3:0.15000,0.32000,0.62000,1.00000"
+                ]
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-gray:0.46000,1.00000"
+              }
+            }
+          ],
+          "glass": true,
+          "image-name": "car-body.svg",
+          "name": "Hatchback Silhouette"
+        },
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "display-p3:0.35000,0.76000,1.00000,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "display-p3:0.32000,0.74000,1.00000,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-gray:0.65000,1.00000"
+              }
+            }
+          ],
+          "glass": false,
+          "image-name": "floor-glow.svg",
+          "name": "Showroom Reflection",
+          "opacity-specializations": [
+            {
+              "value": 0.72
+            },
+            {
+              "appearance": "dark",
+              "value": 0.8
+            },
+            {
+              "appearance": "tinted",
+              "value": 0.45
+            }
+          ]
+        }
+      ],
+      "lighting": "combined",
+      "name": "Body & Showroom",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.4
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.36
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}
