@@ -1,0 +1,86 @@
+import Foundation
+
+public enum TripPurpose: String, Codable, CaseIterable, Sendable {
+    case personal, business
+
+    public var label: String { self == .personal ? "Privé" : "Zakelijk" }
+}
+
+public struct Place: Codable, Equatable, Sendable {
+    public var latitude: Double
+    public var longitude: Double
+    public var address: String?
+
+    public init(latitude: Double, longitude: Double, address: String? = nil) {
+        self.latitude = latitude
+        self.longitude = longitude
+        self.address = address
+    }
+}
+
+public struct Break: Codable, Equatable, Sendable {
+    public var start: Date
+    public var end: Date
+    /// Achteraf herkend aan stilstand, niet door de bestuurder ingedrukt.
+    public var automatic: Bool
+
+    public init(start: Date, end: Date, automatic: Bool = false) {
+        self.start = start
+        self.end = end
+        self.automatic = automatic
+    }
+
+    public var seconds: TimeInterval { max(0, end.timeIntervalSince(start)) }
+}
+
+/// Een rit zoals die in de rittenregistratie komt. De gereden route zelf wordt niet bewaard.
+public struct Trip: Codable, Identifiable, Equatable, Sendable {
+    public var id: UUID
+    public var purpose: TripPurpose
+    public var startedAt: Date
+    public var endedAt: Date?
+    public var startOdometer: Int?
+    public var endOdometer: Int?
+    public var start: Place?
+    public var end: Place?
+    public var gpsMeters: Double
+    /// De GPS viel onderweg langer uit. Dat stuk is hemelsbreed geteld.
+    public var hasGap: Bool
+    public var breaks: [Break]
+    /// Liter per 100 km volgens de boordcomputer.
+    public var consumption: Double?
+    public var pricePerLiter: Double?
+    public var note: String
+
+    public init(id: UUID = UUID(), purpose: TripPurpose = .personal, startedAt: Date, startOdometer: Int? = nil) {
+        self.id = id
+        self.purpose = purpose
+        self.startedAt = startedAt
+        self.startOdometer = startOdometer
+        gpsMeters = 0
+        hasGap = false
+        breaks = []
+        note = ""
+    }
+
+    public var odometerKm: Int? {
+        guard let startOdometer, let endOdometer, endOdometer >= startOdometer else { return nil }
+        return endOdometer - startOdometer
+    }
+
+    /// De kilometerteller gaat voor. Zonder beide standen geldt de GPS-meting.
+    public var distanceKm: Double { odometerKm.map(Double.init) ?? gpsMeters / 1000 }
+
+    public var liters: Double? { consumption.map { distanceKm * $0 / 100 } }
+
+    public var fuelCost: Double? {
+        guard let liters, let pricePerLiter else { return nil }
+        return liters * pricePerLiter
+    }
+
+    public var breakSeconds: TimeInterval { breaks.reduce(0) { $0 + $1.seconds } }
+
+    public func drivingSeconds(at now: Date) -> TimeInterval {
+        max(0, (endedAt ?? now).timeIntervalSince(startedAt) - breakSeconds)
+    }
+}

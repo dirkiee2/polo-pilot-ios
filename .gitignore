@@ -1,0 +1,12 @@
+.DS_Store
+.build/
+build*/
+shots/
+apple/*.xcodeproj/
+*.p8
+*.p12
+*.mobileprovision
+.env*
+# Door XcodeGen gemaakt uit apple/project.yml
+apple/*/Info.plist
+apple/*/*.entitlements

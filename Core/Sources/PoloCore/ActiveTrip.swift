@@ -1,0 +1,241 @@
+import Foundation
+
+public struct GeoSample: Codable, Equatable, Sendable {
+    public var time: Date
+    public var latitude: Double
+    public var longitude: Double
+    /// Horizontale onzekerheid in meters. Negatief betekent ongeldig.
+    public var accuracy: Double
+    /// Meter per seconde, of `nil` als de telefoon de snelheid niet kent.
+    public var speed: Double?
+
+    public init(time: Date, latitude: Double, longitude: Double, accuracy: Double, speed: Double?) {
+        self.time = time
+        self.latitude = latitude
+        self.longitude = longitude
+        self.accuracy = accuracy
+        self.speed = speed
+    }
+
+    public func meters(to other: GeoSample) -> Double {
+        let rad = Double.pi / 180
+        let dLat = (other.latitude - latitude) * rad
+        let dLon = (other.longitude - longitude) * rad
+        let a = sin(dLat / 2) * sin(dLat / 2)
+            + cos(latitude * rad) * cos(other.latitude * rad) * sin(dLon / 2) * sin(dLon / 2)
+        return 2 * 6_371_000 * asin(min(1, a.squareRoot()))
+    }
+
+    var isUsable: Bool {
+        (-90...90).contains(latitude) && (-180...180).contains(longitude) && (0...65).contains(accuracy)
+    }
+}
+
+public struct TripPlan: Codable, Equatable, Sendable {
+    public var reserveKm: Double
+    public var breakMinutes: Int
+
+    public init(reserveKm: Double = 60, breakMinutes: Int = 120) {
+        self.reserveKm = reserveKm
+        self.breakMinutes = breakMinutes
+    }
+}
+
+/// Een waarde van het dashboard of de navigatie, met de afstand waarop die is ingevuld.
+public struct Reading: Codable, Equatable, Sendable {
+    public var km: Double
+    public var atMeters: Double
+    public var time: Date
+}
+
+public enum TripEvent: Equatable, Sendable {
+    case breakDue(drivenMinutes: Int)
+    case lowRange(km: Int)
+    case automaticBreak(minutes: Int)
+    case automaticResume
+    case stillParked
+}
+
+/// Een lopende rit. Alle regels staan hier, zodat ze zonder telefoon te testen zijn.
+public struct ActiveTrip: Codable, Equatable, Sendable {
+    public static let autoBreakSeconds: TimeInterval = 15 * 60
+    public static let parkedReminderSeconds: TimeInterval = 45 * 60
+    public static let abandonSeconds: TimeInterval = 4 * 3600
+    static let reminderInterval: TimeInterval = 30 * 60
+
+    public var trip: Trip
+    public private(set) var plan: TripPlan
+    public private(set) var range: Reading?
+    public private(set) var stop: Reading?
+    public private(set) var stopName: String?
+    public private(set) var pausedAt: Date?
+    /// Begin van dit stuk zonder pauze.
+    public private(set) var legStartedAt: Date
+    /// Laatste punt waarop de auto aantoonbaar bewoog.
+    public private(set) var anchor: GeoSample?
+    private var breakReminders = 0
+    private var lowRangeReported = false
+    private var parkedReported = false
+
+    public init(trip: Trip, plan: TripPlan) {
+        self.trip = trip
+        self.plan = plan
+        legStartedAt = trip.startedAt
+    }
+
+    // MARK: - Invoer
+
+    public mutating func setRange(km: Double, at now: Date) {
+        range = Reading(km: km, atMeters: trip.gpsMeters, time: now)
+        // Het scherm toont een te laag bereik direct bij het invullen. Een extra melding is dan dubbel.
+        lowRangeReported = km <= plan.reserveKm
+    }
+
+    public mutating func setStop(km: Double?, name: String?, at now: Date) {
+        stop = km.map { Reading(km: $0, atMeters: trip.gpsMeters, time: now) }
+        stopName = km == nil ? nil : name
+    }
+
+    public mutating func setPlan(_ new: TripPlan, at now: Date) {
+        guard new != plan else { return }
+        plan = new
+        breakReminders = remindersDue(at: now)
+        lowRangeReported = rangeKm.map { $0 <= new.reserveKm } ?? false
+    }
+
+    public mutating func pause(at now: Date) {
+        guard pausedAt == nil else { return }
+        pausedAt = max(now, legStartedAt)
+        parkedReported = false
+    }
+
+    public mutating func resume(at now: Date) {
+        guard let start = pausedAt else { return }
+        let end = max(now, start)
+        trip.breaks.append(Break(start: start, end: end))
+        pausedAt = nil
+        anchor?.time = end
+        startLeg(at: end)
+    }
+
+    /// Sluit de rit af op het moment dat de auto stil kwam te staan.
+    public func finished(at now: Date) -> Trip {
+        var result = trip
+        result.endedAt = arrival(at: now)
+        if result.end == nil, let anchor {
+            result.end = Place(latitude: anchor.latitude, longitude: anchor.longitude)
+        }
+        return result
+    }
+
+    public func arrival(at now: Date) -> Date {
+        if let pausedAt { return pausedAt }
+        if let anchor, now.timeIntervalSince(anchor.time) >= 10 * 60 { return max(anchor.time, trip.startedAt) }
+        return max(now, trip.startedAt)
+    }
+
+    // MARK: - GPS
+
+    public mutating func receive(_ samples: [GeoSample], now: Date) -> [TripEvent] {
+        var events: [TripEvent] = []
+        for sample in samples.sorted(by: { $0.time < $1.time }) {
+            guard sample.isUsable, sample.time >= trip.startedAt.addingTimeInterval(-5),
+                  sample.time <= now.addingTimeInterval(5) else { continue }
+            guard let last = anchor else {
+                anchor = sample
+                if trip.start == nil { trip.start = Place(latitude: sample.latitude, longitude: sample.longitude) }
+                continue
+            }
+            let elapsed = sample.time.timeIntervalSince(last.time)
+            let distance = last.meters(to: sample)
+            guard elapsed > 0 else { continue }
+
+            if pausedAt != nil {
+                // Alleen echt wegrijden hervat de rit. Een wandelingetje of GPS-ruis niet.
+                guard (sample.speed ?? 0) >= 5, distance >= 300, distance / elapsed <= 70 else { continue }
+                resume(at: sample.time)
+                events.append(.automaticResume)
+                trip.gpsMeters += distance
+                anchor = sample
+                continue
+            }
+
+            // Ruis bij stilstand telt niet mee. Het ankerpunt blijft staan, dus langzaam rijden gaat niet verloren.
+            guard distance >= max(20, sample.accuracy), (sample.speed ?? .infinity) >= 2,
+                  distance / elapsed <= 70 else { continue }
+
+            if elapsed >= Self.autoBreakSeconds, distance < 1000 {
+                trip.breaks.append(Break(start: last.time, end: sample.time, automatic: true))
+                startLeg(at: sample.time)
+                events.append(.automaticBreak(minutes: Int(elapsed / 60)))
+            } else if elapsed >= 180, distance >= 3000 {
+                trip.hasGap = true
+            }
+            trip.gpsMeters += distance
+            anchor = sample
+            parkedReported = false
+        }
+        return events + check(at: now)
+    }
+
+    /// Controleert de tijdgebonden meldingen. Mag zo vaak als nodig worden aangeroepen.
+    public mutating func check(at now: Date) -> [TripEvent] {
+        var events: [TripEvent] = []
+        if idleSeconds(at: now) >= Self.parkedReminderSeconds, !parkedReported {
+            parkedReported = true
+            events.append(.stillParked)
+        }
+        guard pausedAt == nil else { return events }
+        let due = remindersDue(at: now)
+        if due > breakReminders {
+            breakReminders = due
+            // Wie al een kwartier stilstaat heeft geen aansporing nodig.
+            if idleSeconds(at: now) < Self.autoBreakSeconds {
+                events.append(.breakDue(drivenMinutes: Int(now.timeIntervalSince(legStartedAt) / 60)))
+            }
+        }
+        if let rangeKm, rangeKm <= plan.reserveKm, !lowRangeReported {
+            lowRangeReported = true
+            events.append(.lowRange(km: max(0, Int(rangeKm))))
+        }
+        return events
+    }
+
+    // MARK: - Afgeleide waarden
+
+    public var breakDueAt: Date { legStartedAt.addingTimeInterval(Double(plan.breakMinutes) * 60) }
+
+    public var rangeKm: Double? { range.map(remaining) }
+
+    /// Wat er nog tot de stop te rijden is. `nil` zodra de stop voorbij is.
+    public var stopKm: Double? {
+        guard let left = stop.map(remaining), left > 0 else { return nil }
+        return left
+    }
+
+    public var marginKm: Double? {
+        guard let rangeKm, let stopKm else { return nil }
+        return StopCheck.margin(rangeKm: rangeKm, stopKm: stopKm, reserveKm: plan.reserveKm)
+    }
+
+    /// Tijd sinds de auto voor het laatst bewoog. Zonder enige GPS-meting is dat onbekend en dus nul.
+    public func idleSeconds(at now: Date) -> TimeInterval {
+        guard let since = pausedAt ?? anchor?.time else { return 0 }
+        return max(0, now.timeIntervalSince(since))
+    }
+
+    private func remaining(_ reading: Reading) -> Double {
+        reading.km - (trip.gpsMeters - reading.atMeters) / 1000
+    }
+
+    private func remindersDue(at now: Date) -> Int {
+        let late = now.timeIntervalSince(breakDueAt)
+        return late < 0 ? 0 : 1 + Int(late / Self.reminderInterval)
+    }
+
+    private mutating func startLeg(at time: Date) {
+        legStartedAt = time
+        breakReminders = 0
+        parkedReported = false
+    }
+}

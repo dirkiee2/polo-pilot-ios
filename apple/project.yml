@@ -1,0 +1,106 @@
+name: PoloPilot
+options:
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+packages:
+  PoloCore:
+    path: ../Core
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+targets:
+  PoloPilot:
+    type: application
+    platform: iOS
+    sources:
+      - path: PoloPilot
+        excludes: [Info.plist, PoloPilot.entitlements]
+      - path: Shared
+    dependencies:
+      - package: PoloCore
+      - target: PoloPilotWidgets
+        embed: true
+    info:
+      path: PoloPilot/Info.plist
+      properties:
+        CFBundleDevelopmentRegion: nl
+        CFBundleDisplayName: Polo Pilot
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleURLTypes:
+          - CFBundleURLName: nl.polopilot.app
+            CFBundleURLSchemes: [polopilot]
+        ITSAppUsesNonExemptEncryption: false
+        LSRequiresIPhoneOS: true
+        NSLocationWhenInUseUsageDescription: Polo Pilot telt tijdens een rit je kilometers, ook bij een vergrendeld scherm, en zoekt op verzoek tankstations in de buurt.
+        NSSupportsLiveActivities: true
+        UIBackgroundModes: [location, audio]
+        UILaunchScreen:
+          UIColorName: Night
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+    entitlements:
+      path: PoloPilot/PoloPilot.entitlements
+      properties:
+        com.apple.security.application-groups: [group.nl.polopilot.app]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: nl.polopilot.app
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+  PoloPilotWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: PoloPilotWidgets
+        excludes: [Info.plist, PoloPilotWidgets.entitlements]
+      - path: Shared
+      - path: PoloPilot/PrivacyInfo.xcprivacy
+        buildPhase: resources
+    dependencies:
+      - package: PoloCore
+    info:
+      path: PoloPilotWidgets/Info.plist
+      properties:
+        CFBundleDevelopmentRegion: nl
+        CFBundleDisplayName: Polo Pilot
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: PoloPilotWidgets/PoloPilotWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.nl.polopilot.app]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: nl.polopilot.app.widgets
+        SKIP_INSTALL: YES
+  PoloPilotTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [PoloPilotTests]
+    dependencies:
+      - target: PoloPilot
+      - package: PoloCore
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: nl.polopilot.app.tests
+schemes:
+  PoloPilot:
+    build:
+      targets:
+        PoloPilot: all
+        PoloPilotTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets: [PoloPilotTests]
+    archive:
+      config: Release

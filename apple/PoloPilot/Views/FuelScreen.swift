@@ -1,0 +1,139 @@
+import MapKit
+import PoloCore
+import SwiftUI
+
+struct FuelScreen: View {
+    @Environment(TripController.self) private var controller
+    @Environment(FuelService.self) private var fuel
+    @Environment(Settings.self) private var settings
+    @State private var calculator = DetourInput()
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Button {
+                        Task { await fuel.refresh(using: controller) }
+                    } label: {
+                        HStack {
+                            Label("Zoek prijzen in de buurt", systemImage: "location.magnifyingglass").font(.headline)
+                            Spacer()
+                            if fuel.isLoading { ProgressView() }
+                        }
+                    }
+                    .disabled(fuel.isLoading)
+                    if let message = fuel.message { Text(message).font(.subheadline) }
+                    ForEach(fuel.stations.prefix(12)) { station in
+                        StationRow(station: station) { use(station) }
+                    }
+                } footer: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if let time = fuel.fetchedAt {
+                            Text("Opgehaald om \(Dutch.clock(time)). Afstand is hemelsbreed; controleer de rijrichting en de afrit.")
+                            ForEach(fuel.sources, id: \.self) { Text($0.credit) }
+                        } else {
+                            Text("Je plek gaat afgerond op ongeveer een kilometer naar de prijsdienst.")
+                        }
+                    }
+                }
+                DetourSection(input: $calculator)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle("Tanken")
+        }
+        #if DEBUG
+        .onAppear {
+            guard Demo.screen == "tanken" else { return }
+            fuel.loadDemo(Demo.stations)
+            calculator = DetourInput(route: "1,899", detour: "1,749", liters: "30", km: "6", minutes: "9", consumption: "6,0")
+        }
+        #endif
+    }
+
+    private func use(_ station: FuelStation) {
+        if let price = station.price { calculator.detour = Dutch.number(price, decimals: 3) }
+    }
+}
+
+private struct StationRow: View {
+    let station: FuelStation
+    let use: () -> Void
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Menu {
+            Button("Route in Apple Kaarten", systemImage: "map") {
+                let item = MKMapItem(location: CLLocation(latitude: station.latitude, longitude: station.longitude), address: nil)
+                item.name = station.name
+                item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDriving])
+            }
+            Button("Route in Google Maps", systemImage: "arrow.triangle.turn.up.right.diamond") {
+                if let url = URL(string: "https://www.google.com/maps/dir/?api=1&destination=\(station.latitude),\(station.longitude)&travelmode=driving") {
+                    openURL(url)
+                }
+            }
+            Button("Gebruik prijs in vergelijking", systemImage: "equal.circle", action: use)
+        } label: {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(station.name).font(.headline).foregroundStyle(.white)
+                    Text(station.address).font(.subheadline).foregroundStyle(.secondary)
+                    Text("\(Dutch.number(station.distanceKm, decimals: 1)) km · \(station.product)").font(.caption).foregroundStyle(.secondary)
+                }
+                .multilineTextAlignment(.leading)
+                Spacer()
+                if let price = station.price {
+                    Text(Dutch.euro(price, decimals: 3)).font(.title3.bold()).monospacedDigit().foregroundStyle(.white)
+                }
+            }
+        }
+    }
+}
+
+struct DetourInput {
+    var route = "", detour = "", liters = "30", km = "", minutes = "", consumption = "6,0"
+
+    var result: Detour? {
+        guard let route = Dutch.decimal(route), let detour = Dutch.decimal(detour), let liters = Dutch.decimal(liters),
+              km.isEmpty || Dutch.decimal(km) != nil else { return nil }
+        return Detour(routePrice: route, detourPrice: detour, liters: liters, extraKm: Dutch.decimal(km), consumption: Dutch.decimal(consumption))
+    }
+}
+
+private struct DetourSection: View {
+    @Binding var input: DetourInput
+
+    var body: some View {
+        Section {
+            NumberField(title: "Prijs op de route", text: $input.route, unit: "€/l")
+            NumberField(title: "Prijs bij omrijden", text: $input.detour, unit: "€/l")
+            NumberField(title: "Te tanken", text: $input.liters, unit: "l")
+            NumberField(title: "Extra kilometers", text: $input.km, unit: "km")
+            NumberField(title: "Extra tijd", text: $input.minutes, unit: "min", whole: true)
+            NumberField(title: "Verbruik", text: $input.consumption, unit: "l/100 km")
+            if let result = input.result { DetourResult(result: result, minutes: Dutch.whole(input.minutes)) }
+        } header: {
+            Text("Loont omrijden?")
+        } footer: {
+            Text("Vergelijk dezelfde benzinesoort. Tel de kilometers heen en terug naar je route.")
+        }
+    }
+}
+
+private struct DetourResult: View {
+    let result: Detour
+    let minutes: Int?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let net = result.net {
+                Text(net >= 0 ? "Je bespaart ongeveer \(Dutch.euro(net))" : "Omrijden kost \(Dutch.euro(-net)) extra").font(.headline)
+                Text(minutes.map { "Voor \($0) minuten extra rijden." } ?? "Vul de extra tijd in om die af te wegen.").font(.subheadline)
+            } else {
+                Text("Prijsverschil \(Dutch.euro(result.gross))").font(.headline)
+                Text("Zonder extra kilometers is het echte voordeel nog onbekend.").font(.subheadline)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}

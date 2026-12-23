@@ -1,0 +1,60 @@
+import PoloCore
+import SwiftUI
+
+struct SettingsScreen: View {
+    @Environment(TripController.self) private var controller
+    @Environment(Settings.self) private var settings
+
+    var body: some View {
+        @Bindable var settings = settings
+        NavigationStack {
+            Form {
+                Section {
+                    Stepper("Pauze na \(Dutch.duration(Double(settings.breakMinutes) * 60))", value: $settings.breakMinutes, in: 30...180, step: 15)
+                    Stepper("Reserve \(settings.reserveKm) km", value: $settings.reserveKm, in: 20...150, step: 10)
+                } header: {
+                    Text("Onderweg")
+                } footer: {
+                    Text("Geldt ook meteen voor de lopende rit.")
+                }
+                Section {
+                    Toggle("Spreek meldingen uit", isOn: $settings.speaks)
+                    Button("Test de stem") { controller.testAnnouncement() }
+                } header: {
+                    Text("Geluid")
+                } footer: {
+                    Text("Test dit een keer in de geparkeerde auto, met CarPlay en muziek aan.")
+                }
+                Section {
+                    Text("Open op je iPhone Instellingen › Algemeen › CarPlay, kies je auto en voeg bij Widgets de widget Rit toe.")
+                    Text("Tijdens een rit verschijnt de stand vanzelf op het CarPlay-dashboard.")
+                } header: {
+                    Text("CarPlay")
+                }
+                Section {
+                    Picker("Benzine", selection: $settings.grade) {
+                        ForEach(FuelGrade.allCases, id: \.self) { Text($0.label) }
+                    }
+                    SecureField("Tankerkönig-sleutel", text: $settings.tankerkoenigKey)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Link("Vraag een gratis sleutel aan", destination: URL(string: "https://onboarding.tankerkoenig.de/")!)
+                } header: {
+                    Text("Tankprijzen")
+                } footer: {
+                    Text("De sleutel is alleen nodig voor Duitsland en blijft in de sleutelhanger van deze iPhone. Oostenrijk geeft alleen prijzen voor Super 95.")
+                }
+                Section {
+                    Text("Ritten staan alleen op deze iPhone en in je eigen reservekopie. De gereden route wordt niet bewaard. Adressen zoekt de app op via Apple.")
+                } header: {
+                    Text("Privacy")
+                } footer: {
+                    Text("Bereik is een schatting. Volg altijd het dashboard en de verkeersregels.")
+                }
+            }
+            .navigationTitle("Instellingen")
+            .onChange(of: settings.breakMinutes) { controller.applySettings() }
+            .onChange(of: settings.reserveKm) { controller.applySettings() }
+        }
+    }
+}

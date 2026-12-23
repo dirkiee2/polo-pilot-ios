@@ -1,0 +1,52 @@
+import Foundation
+import Observation
+import PoloCore
+import Security
+
+@MainActor
+@Observable
+final class Settings {
+    private let defaults: UserDefaults
+
+    var reserveKm: Int { didSet { defaults.set(reserveKm, forKey: "reserveKm") } }
+    var breakMinutes: Int { didSet { defaults.set(breakMinutes, forKey: "breakMinutes") } }
+    var speaks: Bool { didSet { defaults.set(speaks, forKey: "speaks") } }
+    var grade: FuelGrade { didSet { defaults.set(grade.rawValue, forKey: "grade") } }
+    var tankerkoenigKey: String { didSet { Keychain.save(tankerkoenigKey) } }
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        reserveKm = defaults.object(forKey: "reserveKm") as? Int ?? 60
+        breakMinutes = defaults.object(forKey: "breakMinutes") as? Int ?? 120
+        speaks = defaults.object(forKey: "speaks") as? Bool ?? true
+        grade = defaults.string(forKey: "grade").flatMap(FuelGrade.init) ?? .e10
+        tankerkoenigKey = Keychain.load() ?? ""
+    }
+
+    var plan: TripPlan { TripPlan(reserveKm: Double(reserveKm), breakMinutes: breakMinutes) }
+}
+
+private enum Keychain {
+    private static var query: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: "nl.polopilot.app",
+         kSecAttrAccount as String: "tankerkoenig"]
+    }
+
+    static func save(_ value: String) {
+        SecItemDelete(query as CFDictionary)
+        guard !value.isEmpty else { return }
+        var item = query
+        item[kSecValueData as String] = Data(value.utf8)
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        SecItemAdd(item as CFDictionary, nil)
+    }
+
+    static func load() -> String? {
+        var item = query
+        item[kSecReturnData as String] = true
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(item as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+}

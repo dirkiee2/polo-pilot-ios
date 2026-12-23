@@ -1,2 +1,35 @@
-# polo-pilot-ios
-Reisassistent voor iPhone en CarPlay
+# Polo Pilot
+
+Reisassistent voor iPhone en CarPlay (iOS 26 en nieuwer). Tijdens een rit staan je volgende pauze, de gereden
+kilometers en je geschatte bereik op het CarPlay-dashboard. Na afloop komt de rit in je rittenregistratie.
+
+## Functies
+- **Rit**: kilometers via GPS, ook bij een vergrendeld scherm. Pauzemelding na 2 uur en waarschuwing bij 60 km reserve, uitgesproken via de auto.
+- **CarPlay**: Live Activity op het dashboard en een widget met pauzeknop.
+- **Ritten**: kilometerstanden, adressen, privé of zakelijk, geschatte brandstofkosten en export als CSV.
+- **Tanken**: prijzen in Oostenrijk (E-Control) en Duitsland (Tankerkönig, eigen sleutel), en de vraag of omrijden loont.
+
+Het bereik is een schatting op basis van wat je zelf invult. Het dashboard van de auto is altijd leidend.
+
+## Naar TestFlight
+1. Registreer bij [Apple › Identifiers](https://developer.apple.com/account/resources/identifiers/list) de App ID `nl.polopilot.app` met **App Groups** aan.
+2. Maak in [App Store Connect](https://appstoreconnect.apple.com/apps) een nieuwe iOS-app met die bundle-ID.
+3. Zet `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` en `APPLE_TEAM_ID` bij *Settings › Secrets and variables › Actions*.
+4. Start **Actions › Naar TestFlight › Run workflow** en voeg jezelf in App Store Connect toe aan een interne testgroep.
+
+## Controle in de geparkeerde auto
+1. Start een rit met actieradius 310 en stop 235. De app hoort 15 km marge te tonen.
+2. Kijk of de rit op het CarPlay-dashboard staat, ook met een vergrendelde telefoon.
+3. Voeg de widget toe via *Instellingen › Algemeen › CarPlay* en probeer de pauzeknop.
+4. Tik in de app op *Instellingen › Test de stem* terwijl er muziek speelt.
+5. Rijd een klein stukje, rond de rit af en vergelijk de kilometers met de teller.
+
+## Ontwikkelen
+```bash
+swift test --package-path Core            # rekenregels, ook op Linux
+cd apple && xcodegen generate             # Xcode 27
+```
+De keuzes en rekenregels staan in [docs/ontwerp.md](docs/ontwerp.md). Zet geen kenteken, sleutels of certificaten in deze openbare repo.
+
+## Bronnen
+Oostenrijkse prijzen: [E-Control Spritpreisrechner](https://www.spritpreisrechner.at). Duitse prijzen: [Tankerkönig](https://creativecommons.tankerkoenig.de), MTS-K, CC BY 4.0.
