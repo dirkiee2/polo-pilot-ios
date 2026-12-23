@@ -19,6 +19,8 @@ final class TripController: NSObject {
     private(set) var active: ActiveTrip?
     private(set) var trips: [Trip] = []
     private(set) var refuels: [Refuel] = []
+    private(set) var car = Car()
+    private(set) var carPhoto: UIImage?
     private(set) var authorization: CLAuthorizationStatus
     private(set) var isPrecise = true
     private(set) var isTracking = false
@@ -49,6 +51,8 @@ final class TripController: NSObject {
         manager.pausesLocationUpdatesAutomatically = false
         do { trips = try store.loadTrips() } catch { problem = "De eerdere ritten zijn onleesbaar. Het bestand is apart bewaard." }
         do { refuels = try store.loadRefuels() } catch { problem = "De tankbeurten zijn onleesbaar. Het bestand is apart bewaard." }
+        do { car = try store.loadCar() ?? Car() } catch { problem = "De gegevens van je auto zijn onleesbaar. Vul ze opnieuw in." }
+        carPhoto = store.loadPhoto().flatMap(UIImage.init)
         do { active = try store.loadActive() } catch { problem = "De lopende rit is onleesbaar. Het bestand is apart bewaard." }
         BreakRelay.handler = { [weak self] paused in
             guard let self, setBreak(paused) else { return false }
@@ -154,6 +158,19 @@ final class TripController: NSObject {
     func route(of id: UUID) async -> Route {
         let store = store
         return await Task.detached { store.loadRoute(id) }.value
+    }
+
+    // MARK: - Auto
+
+    func save(_ new: Car) {
+        guard new != car else { return }
+        car = new
+        save { try store.save(car: new) }
+    }
+
+    func setCarPhoto(_ data: Data?) {
+        guard save({ try store.save(photo: data) }) else { return }
+        carPhoto = data.flatMap(UIImage.init)
     }
 
     // MARK: - Tanken

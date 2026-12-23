@@ -35,7 +35,15 @@ Zie bijvoorbeeld [MyToyota](https://www.toyota.co.uk/owners/connectivity/my-toyo
 - **Belastingdienst:** bij zakelijke ritten horen ook een afwijkende route en privé-omwegkilometers. Die staan in de notitie
   ([eisen](https://www.belastingdienst.nl/wps/wcm/connect/nl/auto-van-de-werkgever/content/hoe-houd-ik-een-sluitende-rittenregistratie-bij)).
 
+## Beginscherm Auto
+- **De auto** is een bewerkte foto die met de iPhone mee kantelt. Een eigen foto wordt op de iPhone uitgeknipt.
+- **Bron:** [Volkswagen Polo VI (2021)](https://commons.wikimedia.org/wiki/File:Volkswagen_Polo_VI_(2021)_IMG_5700.jpg) van Alexander Migl, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). De bewerking (uitgeknipt, kenteken gewist, belichting aangepast) valt onder dezelfde licentie.
+- **Bereik** komt uit de laatste volle tank, je eigen verbruik en de geschatte kilometerstand. Zonder twee volle tanks blijft het onbekend.
+- **RDW:** APK-datum en terugroepacties komen uit [open data](https://opendata.rdw.nl/resource/m9d7-ebf2.json), alleen na een tik op de knop.
+- **Beweging** staat uit als de gebruiker *Verminder beweging* aan heeft.
+
 ## Privacy
+- Het kenteken staat alleen op de iPhone en gaat alleen op verzoek naar de RDW. Het hoort niet in deze repo.
 - De route staat alleen op de iPhone, is uit te zetten en verdwijnt samen met de rit.
 - Bij het noteren van een tankbeurt zoekt Apple Kaarten het tankstation waar je staat.
 - Adressen worden opgezocht via Apple. Tankprijzen worden alleen op verzoek opgehaald, met een afgerond zoekpunt.

@@ -17,8 +17,15 @@ enum Demo {
         }
         let now = Date()
         var active: ActiveTrip?
-        if ["rit", "waarschuwing", "pauze"].contains(screen) { active = trip(now: now, low: screen == "waarschuwing") }
+        if ["rit", "waarschuwing", "pauze", "auto-rijdt"].contains(screen) { active = trip(now: now, low: screen == "waarschuwing") }
         if screen == "pauze" { active?.pause(at: now.addingTimeInterval(-600)) }
+        if screen == "auto-leeg" { return }
+        var car = Car()
+        // Klinkers komen niet voor op Nederlandse kentekens, dus dit is van niemand.
+        car.plate = "PO-LO-26"
+        car.inspectionDue = now.addingTimeInterval(400 * 86_400)
+        car.serviceKm = 60_000
+        controller.save(car)
         controller.loadDemo(active: active, trips: trips(now: now), refuels: refuels(now: now), route: route(now: now))
     }
 
@@ -48,7 +55,13 @@ enum Demo {
         short.gpsMeters = 38_400
         short.start = Place(latitude: 52, longitude: 5, address: "Voorbeeldstraat 1, Utrecht")
         short.end = Place(latitude: 52, longitude: 5, address: "Kantoorweg 10, Amersfoort")
-        return [long, short]
+        let older = [(35, 620.0), (68, 410.0), (95, 880.0), (128, 540.0), (155, 300.0)].map { days, km in
+            var trip = Trip(startedAt: now.addingTimeInterval(-Double(days) * 86_400))
+            trip.endedAt = trip.startedAt.addingTimeInterval(km / 85 * 3600)
+            trip.gpsMeters = km * 1000
+            return trip
+        }
+        return [long, short] + older
     }
 
     /// Grove lijn van Utrecht naar Frankfurt, met een halfuur pauze.
@@ -72,7 +85,9 @@ enum Demo {
     static func refuels(now: Date) -> [Refuel] {
         [Refuel(date: now.addingTimeInterval(-3 * 86_400 + 7300), liters: 31.2, total: 55.85, odometer: 47_290, station: "Aral"),
          Refuel(date: now.addingTimeInterval(-13 * 86_400), liters: 33.4, total: 62.76, odometer: 46_760, station: "Tango"),
-         Refuel(date: now.addingTimeInterval(-24 * 86_400), liters: 35.1, total: 66.30, odometer: 46_190, station: "Shell")]
+         Refuel(date: now.addingTimeInterval(-24 * 86_400), liters: 35.1, total: 66.30, odometer: 46_190, station: "Shell"),
+         Refuel(date: now.addingTimeInterval(-45 * 86_400), liters: 36.8, total: 69.10, odometer: 45_560, station: "Shell"),
+         Refuel(date: now.addingTimeInterval(-70 * 86_400), liters: 33.0, total: 61.05, odometer: 45_020, station: "Tango")]
     }
 
     static let stations = [

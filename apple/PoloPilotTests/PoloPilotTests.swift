@@ -112,6 +112,18 @@ private func settings() -> Settings { Settings(defaults: UserDefaults(suiteName:
         #expect(TripController(store: store, settings: settings()).refuels.isEmpty)
     }
 
+    @Test func autoBlijftBewaard() {
+        let store = temporaryStore()
+        let first = TripController(store: store, settings: settings())
+        var car = first.car
+        car.plate = "PO-LO-26"
+        car.serviceKm = 60_000
+        first.save(car)
+        let second = TripController(store: store, settings: settings())
+        #expect(second.car == car)
+        #expect(second.carPhoto == nil)
+    }
+
     @Test func onleesbaarBestandWordtApartGezet() throws {
         let store = temporaryStore()
         try FileManager.default.createDirectory(at: store.folder, withIntermediateDirectories: true)

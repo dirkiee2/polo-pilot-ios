@@ -51,6 +51,8 @@ struct StatsScreen: View {
                 selected = nil
             }
             .onChange(of: offset) { selected = nil }
+            .animation(.snappy, value: period)
+            .animation(.snappy, value: offset)
         }
     }
 
@@ -114,13 +116,19 @@ struct StatsScreen: View {
         }
         .chartXAxis {
             switch period {
-            case .month: AxisMarks(values: .stride(by: .day, count: 7)) { _ in AxisValueLabel(format: .dateTime.day(), centered: true) }
+            // Midden op de dag, anders zet Charts het label midden in de week.
+            case .month: AxisMarks(values: noons(interval)) { _ in AxisValueLabel(format: .dateTime.day(), anchor: .top) }
             case .year: AxisMarks(values: .stride(by: .month)) { _ in AxisValueLabel(format: .dateTime.month(.narrow), centered: true) }
             case .all: AxisMarks(values: .stride(by: .year)) { _ in AxisValueLabel(format: .dateTime.year(), centered: true) }
             }
         }
         .frame(height: 200)
         if let interval { chart.chartXScale(domain: interval.start...interval.end) } else { chart }
+    }
+
+    private func noons(_ interval: DateInterval?) -> [Date] {
+        guard let interval else { return [] }
+        return stride(from: 0, to: 29, by: 7).compactMap { calendar.date(byAdding: DateComponents(day: $0, hour: 12), to: interval.start) }.filter { $0 < interval.end }
     }
 
     private func caption(_ date: Date) -> String {

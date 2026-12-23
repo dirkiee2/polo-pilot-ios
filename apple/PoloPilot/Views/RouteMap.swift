@@ -9,6 +9,17 @@ extension Place {
     }
 }
 
+extension Place {
+    /// Opent de looproute in Apple Kaarten.
+    @MainActor
+    func walk() {
+        guard let coordinate else { return }
+        let item = MKMapItem(location: CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude), address: nil)
+        item.name = "Mijn auto"
+        item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeWalking])
+    }
+}
+
 extension RoutePoint {
     var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
 }

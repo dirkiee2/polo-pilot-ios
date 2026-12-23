@@ -21,14 +21,30 @@ jobs:
       - uses: actions/checkout@v4
       - run: swift test --package-path Core
   app:
-    name: App en schermafdrukken
+    # Twee taken naast elkaar, elk met een eigen schone simulator.
+    name: ${{ matrix.naam }}
     runs-on: xcode-27
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { taak: tests, naam: Apptests }
+          - { taak: schermen, naam: Schermafdrukken en gesimuleerde rit }
     steps:
       - uses: actions/checkout@v4
       - run: bash scripts/check-xcode.sh
       - run: brew install xcodegen && cd apple && xcodegen generate
-      - name: Kies en start simulator
+      # Bouwen gaat voor het starten van de simulator: samen vertragen ze elkaar sterk.
+      - name: Bouwen
+        timeout-minutes: 15
+        run: |
+          xcodebuild build-for-testing -project apple/PoloPilot.xcodeproj -scheme PoloPilot \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 > "$RUNNER_TEMP/build.log" 2>&1 || {
+              grep "error:" "$RUNNER_TEMP/build.log" | sort -u | head -60; tail -n 15 "$RUNNER_TEMP/build.log"; exit 1; }
+          grep -E "apple/.*warning:|Core/.*warning:" "$RUNNER_TEMP/build.log" | sort -u | head -30 || true
+      - name: Start simulator
+        timeout-minutes: 10
         run: |
           ID=$(xcrun simctl list devices available -j | python3 -c '
           import json, re, sys
@@ -36,21 +52,14 @@ jobs:
           p = [x for x in d if re.fullmatch(r"iPhone \d+( Pro)?", x["name"])]
           print((p or d)[-1]["udid"])')
           echo "SIM=$ID" >> "$GITHUB_ENV"
-          xcrun simctl boot "$ID" || true
-      - name: Bouwen
-        timeout-minutes: 15
-        run: |
-          xcodebuild build-for-testing -project apple/PoloPilot.xcodeproj -scheme PoloPilot -destination "id=$SIM" \
-            -derivedDataPath build > "$RUNNER_TEMP/build.log" 2>&1 || {
-              grep "error:" "$RUNNER_TEMP/build.log" | sort -u | head -60; tail -n 15 "$RUNNER_TEMP/build.log"; exit 1; }
-          grep -E "apple/.*warning:|Core/.*warning:" "$RUNNER_TEMP/build.log" | sort -u | head -30 || true
-      # Eerst de schermafdrukken: de simulator is dan nog schoon, zonder open systeemvragen van de tests.
+          xcrun simctl bootstatus "$ID" -b > /dev/null
       - name: Schermafdrukken en gesimuleerde rit
-        timeout-minutes: 10
+        if: matrix.taak == 'schermen'
+        timeout-minutes: 12
         run: bash scripts/screenshots.sh build/Build/Products/Debug-iphonesimulator/PoloPilot.app "$SIM" shots
       - name: Tests
-        if: success() || failure()
-        timeout-minutes: 10
+        if: matrix.taak == 'tests'
+        timeout-minutes: 12
         run: |
           mkdir -p shots
           xcodebuild test-without-building -project apple/PoloPilot.xcodeproj -scheme PoloPilot -destination "id=$SIM" \
@@ -58,12 +67,12 @@ jobs:
           grep "Test run with" shots/test.log
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/test.xcresult" --output-path shots/tests
       - name: Testlog bij een fout
-        if: failure() || cancelled()
+        if: matrix.taak == 'tests' && (failure() || cancelled())
         run: grep -E "error:|✘|recorded an issue|Fatal" shots/test.log | sort -u | head -40; tail -n 40 shots/test.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: schermafdrukken
+          name: ${{ matrix.taak }}
           path: shots
           retention-days: 14
   release:

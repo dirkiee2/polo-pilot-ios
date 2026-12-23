@@ -4,6 +4,7 @@ Reisassistent voor iPhone en CarPlay (iOS 26 en nieuwer). Tijdens een rit staan 
 kilometers en je geschatte bereik op het CarPlay-dashboard. Na afloop komt de rit in je rittenregistratie.
 
 ## Functies
+- **Auto**: beginscherm met je auto (een Polo als hologram, of je eigen uitgeknipte foto), geschat bereik, snelknoppen, grafieken, APK en onderhoud.
 - **Rit**: kilometers via GPS, ook bij een vergrendeld scherm. Pauzemelding na 2 uur en waarschuwing bij 60 km reserve, uitgesproken via de auto.
 - **CarPlay**: Live Activity op het dashboard en een widget met pauzeknop.
 - **Ritten**: route op de kaart met pauzes en tankbeurten, rijtijd, gemiddelde en hoogste snelheid, kilometerstanden, adressen, privé of zakelijk, en export als CSV.

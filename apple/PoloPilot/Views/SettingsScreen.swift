@@ -4,11 +4,17 @@ import SwiftUI
 struct SettingsScreen: View {
     @Environment(TripController.self) private var controller
     @Environment(Settings.self) private var settings
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         @Bindable var settings = settings
         NavigationStack {
             Form {
+                Section {
+                    NavigationLink { CarSettings(car: controller.car) } label: { Label("Mijn auto", systemImage: "car.side.fill") }
+                } footer: {
+                    Text("Kenteken, foto, tankinhoud en onderhoud.")
+                }
                 Section {
                     Stepper("Pauze na \(Dutch.duration(Double(settings.breakMinutes) * 60))", value: $settings.breakMinutes, in: 30...180, step: 15)
                     Stepper("Reserve \(settings.reserveKm) km", value: $settings.reserveKm, in: 20...150, step: 10)
@@ -54,6 +60,8 @@ struct SettingsScreen: View {
                 }
             }
             .navigationTitle("Instellingen")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Sluit", role: .close) { dismiss() } } }
             .onChange(of: settings.breakMinutes) { controller.applySettings() }
             .onChange(of: settings.reserveKm) { controller.applySettings() }
         }

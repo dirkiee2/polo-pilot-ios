@@ -86,10 +86,7 @@ private struct ParkedCar: View {
     var body: some View {
         Section("Waar staat de auto?") {
             Button {
-                guard let coordinate = spot.coordinate else { return }
-                let item = MKMapItem(location: CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude), address: nil)
-                item.name = "Polo"
-                item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeWalking])
+                spot.walk()
             } label: {
                 Label {
                     VStack(alignment: .leading, spacing: 2) {

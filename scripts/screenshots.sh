@@ -9,7 +9,7 @@ xcrun simctl status_bar "$DEVICE" override --time "9:41" --batteryState charged 
 xcrun simctl uninstall "$DEVICE" "$ID" || true
 xcrun simctl install "$DEVICE" "$APP"
 xcrun simctl privacy "$DEVICE" grant location "$ID"
-for screen in start rit waarschuwing pauze ritten kaart statistiek tanken getankt instellingen; do
+for screen in auto-leeg auto auto-onder auto-rijdt start rit waarschuwing pauze ritten kaart statistiek tanken getankt instellingen; do
   xcrun simctl terminate "$DEVICE" "$ID" 2>/dev/null || true
   xcrun simctl launch "$DEVICE" "$ID" -demo "$screen"
   sleep 5

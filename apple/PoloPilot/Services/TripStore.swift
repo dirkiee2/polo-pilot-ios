@@ -28,6 +28,22 @@ struct TripStore {
     func loadRefuels() throws -> [Refuel] { try load([Refuel].self, from: refuelsFile) ?? [] }
     func save(refuels: [Refuel]) throws { try write(refuels, to: refuelsFile) }
 
+    private var carFile: URL { folder.appending(path: "auto.json") }
+    private var photoFile: URL { folder.appending(path: "auto.png") }
+
+    func loadCar() throws -> Car? { try load(Car.self, from: carFile) }
+    func save(car: Car) throws { try write(car, to: carFile) }
+    func loadPhoto() -> Data? { try? Data(contentsOf: photoFile) }
+
+    func save(photo: Data?) throws {
+        if let photo {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try photo.write(to: photoFile, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        } else if FileManager.default.fileExists(atPath: photoFile.path) {
+            try FileManager.default.removeItem(at: photoFile)
+        }
+    }
+
     // MARK: - Route
 
     /// Vult het routebestand aan. Alleen het nieuwe stuk wordt geschreven.

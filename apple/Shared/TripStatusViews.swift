@@ -3,7 +3,7 @@ import SwiftUI
 import WidgetKit
 
 extension Color {
-    static let night = Color(red: 0.04, green: 0.07, blue: 0.13)
+    static let night = Color(red: 0.03, green: 0.035, blue: 0.05)
     static let pilot = Color(red: 0.35, green: 0.70, blue: 1.0)
     static let warning = Color(red: 1.0, green: 0.72, blue: 0.25)
 }
