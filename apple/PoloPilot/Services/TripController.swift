@@ -76,7 +76,8 @@ final class TripController: NSObject {
         changed(force: true)
         if let status { display.renew(status, tripID: new.trip.id, always: true) }
         #if DEBUG
-        if Demo.screen != nil { return }
+        // De systeemvraag blijft in de simulator anders over alle schermafdrukken staan.
+        if Demo.screen != nil || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return }
         #endif
         Task { await Announcer.askPermission() }
     }

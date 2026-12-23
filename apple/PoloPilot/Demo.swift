@@ -11,6 +11,7 @@ enum Demo {
         guard let screen else { return }
         if screen == "rijden" {
             // Een echte rit met gesimuleerde GPS, om opname op de achtergrond te controleren.
+            controller.discard()
             controller.start(TripStart(rangeKm: 310, stopKm: 235, stopName: "Rustplaats"))
             return
         }
