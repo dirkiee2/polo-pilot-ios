@@ -288,9 +288,9 @@ public struct CostSummary: Equatable, Sendable {
 
 public enum CarCosts {
     /// Kosten in een periode. Terugkerende uitgaven tellen per begonnen maand voor hun deel mee,
-    /// en niets telt mee vanaf morgen.
+    /// en niets telt mee vanaf morgen. Met `fuelByCard` zijn tankbeurten niet jouw kosten.
     public static func summary(trips: [Trip], refuels: [Refuel], garage: GarageData, interval: DateInterval,
-                               now: Date, calendar: Calendar) -> CostSummary {
+                               now: Date, calendar: Calendar, fuelByCard: Bool = false) -> CostSummary {
         var result = CostSummary()
         var amounts: [Date: [CostCategory: Double]] = [:]
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
@@ -300,7 +300,7 @@ public enum CarCosts {
             amounts[month(date), default: [:]][category, default: 0] += amount
         }
 
-        for refuel in refuels where inside(refuel.date) {
+        for refuel in refuels where !fuelByCard && inside(refuel.date) {
             if let total = refuel.total { add(total, .fuel, refuel.date) } else { result.fuelIsIncomplete = true }
         }
         for entry in garage.entries where inside(entry.date) {

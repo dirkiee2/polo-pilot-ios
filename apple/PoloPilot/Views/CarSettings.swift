@@ -43,6 +43,7 @@ struct CarSettings: View {
                 TextField("Naam", text: $car.name)
                 NumberField(title: "Tankinhoud", text: $tank, unit: "l")
             }
+            companySections
             Section {
                 Toggle("APK-datum bekend", isOn: Binding(get: { car.inspectionDue != nil }, set: { car.inspectionDue = $0 ? car.inspectionDue ?? Date() : nil }))
                 if let due = car.inspectionDue {
@@ -67,6 +68,36 @@ struct CarSettings: View {
         .onChange(of: tank) { if let liters = Dutch.decimal(tank), (10...150).contains(liters) { car.tankLiters = liters } }
         .onChange(of: service) { if service.isEmpty || Dutch.whole(service) != nil { car.serviceKm = Dutch.whole(service) } }
         .onChange(of: picked) { Task { await usePhoto() } }
+    }
+
+    @ViewBuilder private var companySections: some View {
+        Section("Auto van de zaak") {
+            Toggle("Auto van de zaak", isOn: $car.isCompanyCar)
+        }
+        if car.isCompanyCar {
+            Section {
+                Toggle("Bewaak 500 km privé per jaar", isOn: $car.tracksPersonalLimit)
+                if car.tracksPersonalLimit {
+                    date("Begin van beschikking bekend", "Beschikking vanaf", \.availableFrom)
+                    date("Auto ingeleverd", "Beschikking tot en met", \.availableUntil)
+                }
+            } footer: {
+                Text("Voor wie een Verklaring geen privégebruik auto heeft. Betaal je bijtelling, dan is dit niet nodig. Heb je de auto maar een deel van het jaar, dan is de grens lager. Kilometers met een andere auto van de zaak in hetzelfde jaar tellen ook mee, maar die kent de app niet. [Uitleg van de Belastingdienst](https://www.belastingdienst.nl/wps/wcm/connect/nl/personeel-en-loon/content/verklaring-geen-privegebruik-auto-500-privekilometers)")
+            }
+            Section {
+                Toggle("Ik tank met een tankpas", isOn: $car.hasFuelCard)
+            } footer: {
+                Text("Brandstof telt dan niet als jouw kosten.")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func date(_ toggle: String, _ title: String, _ path: WritableKeyPath<Car, Date?> & Sendable) -> some View {
+        Toggle(toggle, isOn: Binding(get: { car[keyPath: path] != nil }, set: { car[keyPath: path] = $0 ? Date() : nil }))
+        if let value = car[keyPath: path] {
+            DatePicker(title, selection: Binding(get: { value }, set: { car[keyPath: path] = $0 }), displayedComponents: .date)
+        }
     }
 
     private func lookUp() async {

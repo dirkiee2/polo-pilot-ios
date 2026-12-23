@@ -709,6 +709,85 @@ extension RitTests {
     }
 }
 
+@MainActor
+@Suite(.serialized) struct LeaseAutoTests {
+    private func companyCar() -> Car {
+        var car = Car()
+        (car.isCompanyCar, car.tracksPersonalLimit, car.hasFuelCard) = (true, true, true)
+        return car
+    }
+
+    private func drive(_ km: Double) -> Trip {
+        var trip = Trip(startedAt: Date())
+        trip.endedAt = trip.startedAt
+        trip.gpsMeters = km * 1000
+        return trip
+    }
+
+    @Test func oudeAutoBlijftLeesbaar() throws {
+        let store = temporaryStore()
+        try FileManager.default.createDirectory(at: store.folder, withIntermediateDirectories: true)
+        try Data(#"{"name":"Mijn Polo","plate":"PO-LO-26","tankLiters":40,"hasRecall":false}"#.utf8)
+            .write(to: store.folder.appending(path: "auto.json"))
+        let controller = TripController(store: store, settings: settings())
+        #expect(controller.problem == nil)
+        #expect(controller.car.plate == "PO-LO-26")
+        #expect(!controller.car.isCompanyCar && !controller.car.tracksPersonalLimit && !controller.car.hasFuelCard)
+        #expect(controller.personalUse == nil)
+    }
+
+    @Test func meldingOverPriveKomtHooguitEenKeer() {
+        let store = temporaryStore(), own = settings()
+        let controller = TripController(store: store, settings: own)
+        var sent: [String] = []
+        controller.notifyLimit = { title, _, _ in sent.append(title) }
+        controller.save(companyCar())
+
+        controller.add(drive(399))
+        #expect(sent.isEmpty)
+        let second = drive(2)
+        controller.add(second)
+        #expect(sent == ["Je nadert je grens voor privé"])
+        // Terug onder de grens en er weer overheen geeft niets nieuws.
+        controller.edit(second.id) { $0.purpose = .business }
+        controller.edit(second.id) { $0.purpose = .personal }
+        #expect(sent.count == 1)
+        controller.add(drive(99))
+        #expect(sent.count == 1)
+        controller.add(drive(1))
+        #expect(sent == ["Je nadert je grens voor privé", "Boven je grens voor privé"])
+        controller.add(drive(50))
+        #expect(sent.count == 2)
+
+        // Ritten die uit het bestand komen, zijn niet net bewaard.
+        let reloaded = TripController(store: store, settings: own)
+        #expect(reloaded.personalUse?.status == .late)
+        #expect(own.sentLimitNotices.count == 2)
+    }
+
+    @Test func eigenAutoGeeftGeenMeldingOverPrive() {
+        let controller = TripController(store: temporaryStore(), settings: settings())
+        var sent = 0
+        controller.notifyLimit = { _, _, _ in sent += 1 }
+        controller.add(drive(600))
+        #expect(sent == 0)
+    }
+
+    @Test func metTankpasTeltBrandstofNietAlsJouwKosten() throws {
+        let store = temporaryStore()
+        let first = TripController(store: store, settings: settings())
+        first.save(companyCar())
+        first.save(Refuel(date: Date(), liters: 30, total: 60))
+        let controller = TripController(store: store, settings: settings())
+        let month = try #require(StatsPeriod.month.interval(now: Date(), calendar: .current))
+        let summary = CarCosts.summary(trips: controller.trips, refuels: controller.refuels, garage: GarageData(),
+                                       interval: month, now: Date(), calendar: .current, fuelByCard: controller.car.paysFuelByCard)
+        #expect(summary.total == 0)
+        // De tankbeurt zelf blijft gewoon staan.
+        #expect(controller.refuels.first?.total == 60)
+    }
+}
+
 /// Verzameld wat er gepland werd, zodat de test geen echte meldingen nodig heeft.
 @MainActor
 private final class Recorder {
@@ -942,5 +1021,55 @@ private func portalZip(_ files: [(name: String, content: String, method: Int)]) 
         let reloaded = TripController(store: store, settings: settings())
         #expect(reloaded.suggestedOdometer == 48_500)
         #expect(reloaded.car.serviceKm == 60_000)
+    }
+
+    private func file(_ name: String, _ content: String) throws -> URL {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appending(path: name)
+        try portalZip([("a.json", content, 0)]).write(to: url)
+        return url
+    }
+
+    @Test func meerZipsTellenLegeEnKapotteBestanden() throws {
+        let empty = "{\"vin\":\"VERZONNENVIN00001\",\"Data\":[]}"
+        let broken = try file("kapot.zip", "{}")
+        try Data("geen zip".utf8).write(to: broken)
+        let result = try PortalImport.read([
+            file("a.zip", json("mileage", "12345")), file("b.zip", empty), broken,
+            file("c.zip", json("cruising_range_combined", "420")),
+        ])
+        #expect(result.total == 4 && result.empty == 1 && result.unreadable == 1)
+        #expect(result.values.odometer?.value == 12_345)
+        #expect(result.values.rangeKm?.value == 420)
+        let nothing = try PortalImport.read([file("leeg.zip", empty)])
+        #expect(nothing.values.isEmpty && nothing.empty == 1)
+    }
+
+    @Test func bestandenVanVerschillendeAutosGevenNiets() throws {
+        let other = json("mileage", "500").replacingOccurrences(of: "VERZONNENVIN00001", with: "DEMO0000000000002")
+        let result = try PortalImport.read([file("a.zip", json("mileage", "12345")), file("b.zip", other)])
+        #expect(result.differentCars)
+        #expect(result.values.isEmpty)
+    }
+
+    @Test func oudeAutoBlijftLeesbaar() throws {
+        let car = try JSONDecoder().decode(Car.self, from: Data(#"{"name":"Mijn Polo","tankLiters":40}"#.utf8))
+        #expect(car.portalFuelReadAt == nil && car.portalFuelPercent == nil && car.portalRangeKm == nil)
+    }
+
+    @Test func tankmetingOvernemenEnWeigerenNaEenTankbeurt() {
+        let store = temporaryStore()
+        let controller = TripController(store: store, settings: settings())
+        let measured = Date().addingTimeInterval(-3600)
+        #expect(controller.adoptFuel(.init(percent: 50, rangeKm: 400, readAt: measured)) == .adopted)
+        #expect(controller.fuelEstimate?.rangeKm == 400)
+        #expect(controller.adoptFuel(.init(percent: 80, rangeKm: 600, readAt: measured.addingTimeInterval(-60))) == .older)
+        #expect(TripController(store: store, settings: settings()).car.portalRangeKm == 400)
+
+        let filled = Date().addingTimeInterval(-60)
+        controller.save(Refuel(date: filled, liters: 20))
+        #expect(controller.fuelEstimate?.measuredAt == nil)
+        #expect(controller.adoptFuel(.init(percent: 60, rangeKm: 450, readAt: measured)) == .refuelled(at: filled))
     }
 }

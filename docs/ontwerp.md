@@ -185,10 +185,28 @@ hier 49 van 500 punten). De grote kaart houdt alle punten.
   [deze open koppeling](https://github.com/mikrohard/CarConnectivity-connector-vw-eu-data-act) en het voorbeeld van een Caddy diesel.
   Met deze Polo is het nog niet geprobeerd.
 - **Velden:** `mileage`, `fuel_level_current_level` en de vier `maintenance_interval`-velden. Daarbij is negatief wat je nog hebt.
-- **Overnemen** gaat per waarde na een tik. De stand mag niet lager zijn dan de laatst genoteerde en telt daarna mee als meting.
-  De tankinhoud zie je alleen: het rekenen blijft op je tankbeurten.
+- **Overnemen** gaat na een tik. De stand mag niet lager zijn dan de laatst genoteerde en telt daarna mee als meting.
+  Tankinhoud en actieradius (`cruising_range_combined`, anders `cruising_range_primary_engine`) neem je samen over,
+  niet als er daarna al is getankt. Na een tankbeurt rekent de app weer met de tankbeurten. Vanaf 30 minuten oud heet een meting *Verouderd*.
+- **Meer bestanden tegelijk:** per veld wint de nieuwste meting. Lege en onleesbare bestanden worden geteld. Horen de
+  chassisnummers niet bij elkaar, dan wordt er niets overgenomen. Ze worden alleen in het geheugen vergeleken.
 - **Niet bewaard:** het bestand, het chassisnummer en de gebruiker. Alleen wat je overneemt komt in `auto.json`.
-- **Grenzen:** ZIP tot 20 MB, inhoud tot 10 MB, geen uitpakken naar schijf.
+- **Grenzen:** ZIP tot 20 MB, inhoud tot 10 MB, samen hooguit 50 bestanden, 60 MB aan ZIP en 40 MB inhoud.
+  Geen uitpakken naar schijf.
+
+## Stations vergelijken op je route
+- **Kandidaten:** van één soort benzine de 3 goedkoopste en de 2 dichtstbijzijnde. Een andere soort doet niet mee en dat staat erbij. Super 95 uit Oostenrijk telt als E10 ([ÖAMTC](https://www.oeamtc.at/autotouring/auto/e10-das-neue-super-95-58631752)).
+- **Omweg:** Apple Kaarten geeft afstand en tijd via het station, min de directe route. Zonder bestemming heen en terug.
+- **IJkpunt:** het station met de kleinste omweg ligt *langs je route*. Van de andere tellen alleen de extra kilometers en minuten.
+- **Bestemming** (naam en coördinaten) staat alleen in de instellingen op de iPhone en is te wissen.
+
+## Auto van de zaak
+- **Eigen auto blijft de standaard.** Drie schakelaars bij *Mijn auto*: auto van de zaak, 500 km privé bewaken, tankpas. Ze staan uit in oude bestanden.
+- **Privékilometers** zijn wat `Trip.personalKm` zegt, dus ook de privé omgereden kilometers. Een rit telt in het jaar waarin hij begon. Heb je de auto een deel van het jaar, dan is de grens naar verhouding lager ([Belastingdienst](https://www.belastingdienst.nl/wps/wcm/connect/nl/personeel-en-loon/content/verklaring-geen-privegebruik-auto-500-privekilometers)). Waarschuwen vanaf 80%, precies op de grens mag nog. Niet nagekeken ritten tellen mee zoals ze nu staan.
+- **Meldingen** bij 80% en boven de grens komen per kalenderjaar hooguit één keer, alleen als een bewaarde of gewijzigde rit de grens passeert.
+- **Geen bedrag per kilometer.** Het onbelaste tarief geldt niet voor een auto van de zaak. Woon-werkverkeer telt als zakelijk ([Belastingdienst](https://www.belastingdienst.nl/wps/wcm/connect/nl/auto-van-de-werkgever/content/hoe-houd-ik-een-sluitende-rittenregistratie-bij)).
+- **Tankpas:** brandstof telt niet in de kosten en de totalen van een reis. Statistiek en tankbeurten blijven zoals ze zijn.
+- **Checklist:** punten die naar je werkgever of leasemaatschappij verwijzen hebben geen bron. Waarschuwingen voor snelheidscontroles staan bij Duitsland, Zwitserland en Frankrijk; in Oostenrijk mag een app volgens de ANWB.
 
 ## Privacy
 - Het kenteken staat alleen op de iPhone en gaat alleen naar de RDW op verzoek, of maandelijks als je dat zelf aanzet. Het hoort niet in deze repo.
@@ -199,4 +217,4 @@ hier 49 van 500 punten). De grote kaart houdt alle punten.
 - Kenteken, sleutels en certificaten horen niet in deze openbare repo.
 
 ## Buiten versie 1.0
-Routeberekening langs tankstations en OBD2.
+Een route tekenen langs tankstations en OBD2.

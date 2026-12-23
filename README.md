@@ -11,10 +11,11 @@ kilometers en je geschatte bereik op het CarPlay-dashboard. Na afloop komt de ri
 - **Ritten**: route op de kaart met pauzes en tankbeurten, rijtijd, gemiddelde en hoogste snelheid, kilometerstanden, adressen, privé of zakelijk, en export als CSV.
 - **Zoeken en reizen** (bij Ritten): filteren op soort, periode, plaats en reis; reizen met totaalkaart, kosten en hoogteprofiel.
 - **Belastingrapport**: PDF en CSV over een jaar of periode, en het bedrag voor zakelijke kilometers in je eigen auto.
+- **Auto van de zaak** (*Instellingen › Mijn auto*): teller en melding voor 500 km privé per jaar, en brandstof via een tankpas telt niet als jouw kosten.
 - **Statistiek** (bij Ritten): kilometers, rijtijd, verbruik en kosten per maand, per jaar of in totaal.
-- **Garage**: onderhoudslogboek met profieldiepte en facturen, kosten per maand en per kilometer, meldingen voor APK en onderhoud, en een handschoenenkastje met bandenspanning, pechhulp en papieren achter Face ID.
+- **Garage**: onderhoudslogboek met profieldiepte en facturen, kosten per maand en per kilometer, meldingen voor APK en onderhoud, en een handschoenenkastje met bandenspanning, pechhulp en papieren achter Face ID. Als proef ook kilometerstand, tankinhoud en actieradius uit het portaal van Volkswagen.
 - **Back-up**: ritten, routes, tankbeurten, je auto en je garage met documenten in één bestand, dat je zelf bewaart (*Instellingen › Back-up*).
-- **Tanken**: tankbeurten noteren met echt verbruik van volle tank tot volle tank, prijzen op lijst en kaart in Oostenrijk (E-Control), Duitsland (Tankerkönig, eigen sleutel), Frankrijk en Italië (open data), en de vraag of omrijden loont.
+- **Tanken**: tankbeurten noteren met echt verbruik van volle tank tot volle tank, prijzen op lijst en kaart in Oostenrijk (E-Control), Duitsland (Tankerkönig, eigen sleutel), Frankrijk en Italië (open data), en of omrijden loont, met de omweg uit Apple Kaarten.
 
 Het bereik is een schatting op basis van wat je zelf invult. Het dashboard van de auto is altijd leidend.
 

@@ -102,6 +102,17 @@ Drie proeven bepalen wat hiervan doorgaat.
 
 ---
 
+## Fase 6: leaseauto en slimmer gebruik van gegevens
+- [x] **Stand voor een auto van de zaak**, met de bewaking van 500 km privé per jaar (minder bij een deel van het jaar) en een melding bij 80% en boven de grens.
+- [x] **Belastingrapport en kosten** passen zich aan: geen bedrag per kilometer, en met een tankpas telt brandstof niet als jouw kosten.
+- [x] **Reischecklist** met snelheidswaarschuwingen, E10 en punten voor de auto van de zaak.
+- [x] **Meer ZIP-bestanden tegelijk** uit het portaal, met uitleg bij lege bestanden en een controle dat ze van één auto zijn.
+- [x] **Actieradius en tankinhoud uit het portaal** overnemen. De schatting trekt de sindsdien gereden kilometers eraf
+  en noemt de herkomst. Nog te proberen met echte bestanden.
+- [x] **Stations vergelijken op je route**, zonder zelf kilometers en minuten in te vullen. Nog te proberen onderweg.
+
+---
+
 ## Beoordeling van het verbeterplan
 
 | Punt | Oordeel | Toelichting |

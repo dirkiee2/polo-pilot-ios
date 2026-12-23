@@ -102,12 +102,14 @@ struct MaintenanceScreen: View {
 /// Stand in kleur én tekst.
 struct StatusLabel: View {
     let status: DueStatus
+    /// Eigen woorden, als "Te laat" niet past.
+    var text: String?
 
     var body: some View {
         // Geen `Label`: die lijnt in een lijst uit op de pictogrammen van andere regels.
         HStack(spacing: 4) {
             Image(systemName: symbol).accessibilityHidden(true)
-            Text(status.label)
+            Text(text ?? status.label)
         }
         .font(.caption.weight(.semibold))
         .foregroundStyle(color)

@@ -4,7 +4,7 @@ import Foundation
 /// op de datum in `checkedOn`. Pas je een punt aan, controleer het dan opnieuw en zet de datum bij.
 public struct Checklist: Identifiable, Equatable, Sendable {
     public enum Topic: String, CaseIterable, Sendable {
-        case toll, zones, winter, gear, special
+        case toll, zones, winter, gear, special, company
 
         public var label: String {
             switch self {
@@ -13,6 +13,7 @@ public struct Checklist: Identifiable, Equatable, Sendable {
             case .winter: "Winterbanden"
             case .gear: "Verplichte spullen"
             case .special: "Let ook op"
+            case .company: "Auto van de zaak"
             }
         }
     }
@@ -21,14 +22,27 @@ public struct Checklist: Identifiable, Equatable, Sendable {
         public var id: String
         public var topic: Topic
         public var text: String
-        public var sourceName: String
-        public var source: URL
+        /// Zonder bron verwijst het punt naar je eigen werkgever of leasemaatschappij.
+        public var sourceName: String?
+        public var source: URL?
     }
 
     public var code: String
     public var name: String
     public var items: [Item]
     public var id: String { code }
+
+    /// De punten van dit land, bij een auto van de zaak aangevuld met wat je zelf moet navragen.
+    public func items(companyCar: Bool) -> [Item] {
+        guard companyCar else { return items }
+        let code = code.lowercased()
+        func own(_ key: String, _ text: String) -> Item { Item(id: "\(code)-zaak-\(key)", topic: .company, text: text) }
+        return items + [
+            own("tankpas", "Werkt je tankpas in \(name), en bij welke tankstations? Vraag dit voor vertrek na."),
+            own("dekking", "Vraag je leasemaatschappij of werkgever wat de verzekering van de auto in \(name) dekt."),
+            own("pechhulp", "Zoek op hoe je pechhulp van de leasemaatschappij in \(name) werkt en welk nummer je belt."),
+        ]
+    }
 
     public static let checkedOn = "23 december 2026"
 
@@ -49,6 +63,10 @@ public struct Checklist: Identifiable, Equatable, Sendable {
              "ANWB", "https://www.anwb.nl/auto/themas/vakantie-met-de-auto/verplichte-bagage"),
         item("de-hulpstrook", .special, "Rijdt het verkeer stapvoets, maak dan ruimte voor hulpdiensten: links helemaal naar links, alle andere rijstroken naar rechts.",
              "ADAC", "https://www.adac.de/der-adac/verein/aktuelles/rettungsgasse-bilden/"),
+        item("de-flitsers", .special, "Zet waarschuwingen voor snelheidscontroles uit, ook in je navigatie en in apps zoals Google Maps (StVO § 23 lid 1c). Dat geldt ook voor de telefoon van een passagier. Boete € 75 en 1 punt (ADAC, 2026).",
+             "ADAC", "https://www.adac.de/verkehr/recht/verkehrsvorschriften-deutschland/radarwarner/"),
+        item("de-e10", .special, "Controleer op de tankklep of in het instructieboekje of je auto E10 mag. RON 95 zegt daar niets over, want E10 heeft dat ook. Weet je het niet, tank dan geen E10.",
+             "ADAC", "https://www.adac.de/verkehr/tanken-kraftstoff-antrieb/benzin-und-diesel/e10-tanken/"),
     ])
 
     private static let austria = Checklist(code: "AT", name: "Oostenrijk", items: [
@@ -62,6 +80,8 @@ public struct Checklist: Identifiable, Equatable, Sendable {
              "oesterreich.gv.at", "https://www.oesterreich.gv.at/themen/mobilitaet/kfz/10/2/Seite.063100.html"),
         item("at-spullen", .gear, "Gevarendriehoek, veiligheidshesje en verbanddoos zijn verplicht.",
              "ANWB", "https://www.anwb.nl/vakantie/oostenrijk/reisvoorbereiding/verkeersregels"),
+        item("at-e10", .special, "Super 95 is bij bijna elke pomp E10. Controleer op de tankklep of in het instructieboekje of je auto dat mag.",
+             "ÖAMTC", "https://www.oeamtc.at/autotouring/auto/e10-das-neue-super-95-58631752"),
         item("at-hulpstrook", .special, "Bij file op een weg met twee of meer rijstroken maak je in het midden ruimte voor hulpdiensten.",
              "ANWB", "https://www.anwb.nl/vakantie/oostenrijk/reisvoorbereiding/verkeersregels"),
     ])
@@ -74,6 +94,8 @@ public struct Checklist: Identifiable, Equatable, Sendable {
         item("ch-winter", .winter, "Winterbanden zijn niet verplicht. Wel kun je een boete krijgen of aansprakelijk zijn als je op zomerbanden problemen veroorzaakt. Kettingen alleen als een bord dat vraagt.",
              "ANWB", "https://www.anwb.nl/vakantie/zwitserland/reisvoorbereiding/verkeersregels"),
         item("ch-spullen", .gear, "Een gevarendriehoek is verplicht, binnen handbereik en niet in de kofferbak. Een veiligheidshesje wordt sterk aangeraden.",
+             "ANWB", "https://www.anwb.nl/vakantie/zwitserland/reisvoorbereiding/verkeersregels"),
+        item("ch-flitsers", .special, "Waarschuwingen voor flitspalen en trajectcontroles zijn verboden, in je navigatie en in apps. Zet ze uit of verwijder de app. Een radardetector is ook verboden.",
              "ANWB", "https://www.anwb.nl/vakantie/zwitserland/reisvoorbereiding/verkeersregels"),
         item("ch-licht", .special, "Ook overdag moet je licht aan: dimlicht of dagrijlicht. In tunnels en bij slecht zicht dimlicht.",
              "ANWB", "https://www.anwb.nl/vakantie/zwitserland/reisvoorbereiding/verkeersregels"),
@@ -88,6 +110,8 @@ public struct Checklist: Identifiable, Equatable, Sendable {
              "Service-Public", "https://www.service-public.gouv.fr/particuliers/actualites/A14389"),
         item("fr-spullen", .gear, "Gevarendriehoek en veiligheidshesje zijn verplicht. Leg het hesje binnen handbereik. Een blaastest hoeft niet.",
              "Service-Public", "https://www.service-public.gouv.fr/particuliers/vosdroits/F19459"),
+        item("fr-flitsers", .special, "Een radardetector hebben of gebruiken is verboden, ook op je telefoon. Een navigatie of app mag alleen waarschuwen voor gevarenzones van enkele kilometers, niet voor de plek van een flitser.",
+             "ANWB", "https://www.anwb.nl/vakantie/frankrijk/reisvoorbereiding/verkeersregels"),
         item("fr-telefoon", .special, "Geen oortjes of koptelefoon achter het stuur, en je telefoon niet in je hand, ook niet in de file.",
              "ANWB", "https://www.anwb.nl/vakantie/frankrijk/reisvoorbereiding/verkeersregels"),
     ])

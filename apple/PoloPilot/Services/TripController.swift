@@ -31,6 +31,7 @@ final class TripController: NSObject {
             guard trips != oldValue else { return }
             autoBackup.schedule()
             refreshWidget()
+            checkPersonalLimit(before: oldValue)
         }
     }
     private(set) var refuels: [Refuel] = [] {
@@ -62,6 +63,10 @@ final class TripController: NSObject {
     var showsParking = false
     /// Tijdens het eerste laden is de stand voor de widgets nog niet compleet.
     private var isLoaded = false
+    /// Ritten die uit een bestand komen, zijn niet net bewaard en geven dus geen melding.
+    private var isLoading = false
+    /// Voor tests te vervangen.
+    @ObservationIgnored var notifyLimit: (_ title: String, _ body: String, _ id: String) -> Void = { _, _, _ in }
     @ObservationIgnored let addresses = AddressBook()
 
     let settings: Settings
@@ -98,6 +103,7 @@ final class TripController: NSObject {
         parking = ParkingController(folder: store.folder)
         authorization = manager.authorizationStatus
         super.init()
+        notifyLimit = { announcer.notify($0, $1, id: $2) }
         manager.delegate = self
         manager.activityType = .automotiveNavigation
         manager.desiredAccuracy = kCLLocationAccuracyBest
@@ -149,6 +155,32 @@ final class TripController: NSObject {
         }
     }
 
+    // MARK: - Auto van de zaak
+
+    /// De privékilometers van dit jaar, met de lopende rit. `nil` als de app de grens niet bewaakt.
+    var personalUse: PersonalUse? {
+        guard car.watchesPersonalLimit else { return nil }
+        let calendar = Calendar.current
+        return PersonalUse(trips: trips, active: active?.trip, year: calendar.component(.year, from: Date()), car: car, calendar: calendar)
+    }
+
+    /// Eén centrale plek: elke manier om een rit te bewaren of te wijzigen komt langs `trips`.
+    private func checkPersonalLimit(before old: [Trip]) {
+        guard !isLoading, car.watchesPersonalLimit else { return }
+        let calendar = Calendar.current
+        let year = calendar.component(.year, from: Date())
+        let was = PersonalUse(trips: old, year: year, car: car, calendar: calendar).status
+        let use = PersonalUse(trips: trips, year: year, car: car, calendar: calendar)
+        guard use.status > was else { return }
+        let id = "\(year)-\(use.status == .late ? "boven" : "bijna")"
+        guard !settings.sentLimitNotices.contains(id) else { return }
+        // In één keer over de grens: de eerste melding heeft daarna geen zin meer.
+        let done = use.status == .late ? [id, "\(year)-bijna"] : [id]
+        settings.sentLimitNotices += done.filter { !settings.sentLimitNotices.contains($0) }
+        let title = use.status == .late ? "Boven je grens voor privé" : "Je nadert je grens voor privé"
+        notifyLimit(title, "Dit jaar staat de teller op \(use.text) privé.", "privegrens-\(id)")
+    }
+
     // MARK: - Widgets
 
     func refreshWidget() {
@@ -167,6 +199,8 @@ final class TripController: NSObject {
     }
 
     private func load() {
+        isLoading = true
+        defer { isLoading = false }
         func read(_ message: String, _ work: () throws -> Void) {
             do { try work() } catch {
                 problem = message
@@ -193,7 +227,7 @@ final class TripController: NSObject {
     /// Wat er naar schatting in de tank zit. Tijdens een rit gaat de ingevulde actieradius voor.
     var fuelEstimate: CarEstimate.Fuel? {
         if let range = active?.rangeKm { return CarEstimate.fuel(rangeKm: range, refuels: refuels, tankLiters: car.tankLiters, factory: car.factory) }
-        return CarEstimate.fuel(refuels: refuels, odometer: odometer(active: active?.trip), tankLiters: car.tankLiters, factory: car.factory)
+        return CarEstimate.current(car: car, trips: trips, refuels: refuels, active: active?.trip, now: Date())
     }
 
     private func odometer(active trip: Trip? = nil) -> Int? {
@@ -602,6 +636,21 @@ final class TripController: NSObject {
         var new = car
         new.odometerReading = km
         new.odometerReadAt = min(date, Date())
+        guard saveList({ try store.save(car: new) }) else { return .failed }
+        car = new
+        return .adopted
+    }
+
+    enum FuelAdoption: Equatable { case adopted, refuelled(at: Date), older, failed }
+
+    /// Niet als er na de meting al is getankt, of als er een nieuwere meting is bewaard.
+    func adoptFuel(_ measurement: CarData.FuelMeasurement) -> FuelAdoption {
+        if let later = refuels.map(\.date).filter({ $0 > measurement.readAt }).max() { return .refuelled(at: later) }
+        if let saved = car.portalFuelReadAt, saved > measurement.readAt { return .older }
+        var new = car
+        new.portalFuelPercent = measurement.percent
+        new.portalRangeKm = measurement.rangeKm
+        new.portalFuelReadAt = min(measurement.readAt, Date())
         guard saveList({ try store.save(car: new) }) else { return .failed }
         car = new
         return .adopted

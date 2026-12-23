@@ -27,7 +27,8 @@ struct JourneyDetail: View {
 
     private func content(_ journey: Journey) -> some View {
         let summary = JourneySummary(journey, trips: controller.trips, refuels: controller.refuels,
-                                     expenses: controller.garage.data.expenses, calendar: .current)
+                                     expenses: controller.garage.data.expenses, calendar: .current,
+                                     fuelByCard: controller.car.paysFuelByCard)
         return List {
             mapSection(summary)
             figures(summary)
@@ -118,9 +119,13 @@ struct JourneyDetail: View {
 
     private func costs(_ summary: JourneySummary) -> some View {
         Section {
-            LabeledContent("Getankt", value: Dutch.euro(summary.fuelPaid))
+            if !summary.fuelByCard { LabeledContent("Getankt", value: Dutch.euro(summary.fuelPaid)) }
             LabeledContent("Tol, vignet en parkeren", value: Dutch.euro(summary.expenseTotal))
             LabeledContent("Totaal", value: Dutch.euro(summary.total)).bold()
+            if summary.fuelByCard {
+                LabeledContent("Getankt met tankpas, niet in het totaal", value: Dutch.euro(summary.fuelPaid))
+                    .foregroundStyle(Color.muted)
+            }
             ForEach(summary.refuels) { RefuelRow(refuel: $0) }
             ForEach(summary.expenses) { expense in
                 LabeledContent(expense.name.isEmpty ? expense.kind.label : expense.name, value: Dutch.euro(expense.amount))
@@ -129,7 +134,10 @@ struct JourneyDetail: View {
             Text("Kosten")
         } footer: {
             let missing = summary.refuelsWithoutAmount
-            if missing > 0 {
+            if summary.fuelByCard {
+                Text("Brandstof via de tankpas telt niet mee als jouw kosten."
+                     + (missing > 0 ? " Niet van elke tankbeurt is het bedrag bekend." : ""))
+            } else if missing > 0 {
                 Text("Bij \(missing == 1 ? "1 tankbeurt" : "\(missing) tankbeurten") ontbreekt het bedrag. Dat zit niet in het totaal.")
             } else if summary.refuels.isEmpty && summary.expenses.isEmpty {
                 Text("Er zijn geen kosten ingevuld voor deze reis.")

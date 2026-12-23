@@ -74,7 +74,7 @@ struct LogScreen: View {
                 filter.purpose = .business
             case "reizen": path = [.journeys]
             case "reis": if let id = controller.journeys.first?.id { path = [.journeys, .journey(id)] }
-            case "rapport": path = [.report]
+            case "rapport", "rapport-lease": path = [.report]
             default: break
             }
         }
@@ -170,7 +170,11 @@ struct LogScreen: View {
         let counted = filter.isActive ? shown : shown.filter { calendar.component(.year, from: $0.startedAt) == year }
         return Section {
             LabeledContent("Zakelijk", value: "\(Dutch.number(counted.reduce(0) { $0 + $1.businessKm })) km")
-            LabeledContent("Privé", value: "\(Dutch.number(counted.reduce(0) { $0 + $1.personalKm })) km")
+            if !filter.isActive, let use = controller.personalUse {
+                PersonalLimitRow(use: use)
+            } else {
+                LabeledContent("Privé", value: "\(Dutch.number(counted.reduce(0) { $0 + $1.personalKm })) km")
+            }
             if filter.isActive {
                 Button("Wis filter") { filter = TripFilter() }
             }
@@ -196,6 +200,27 @@ struct LogScreen: View {
         return Dictionary(grouping: trips) { calendar.dateInterval(of: .month, for: $0.startedAt)?.start ?? $0.startedAt }
             .map { (start: $0.key, trips: $0.value.sorted { $0.startedAt > $1.startedAt }) }
             .sorted { $0.start > $1.start }
+    }
+}
+
+/// Privé met een auto van de zaak: hoeveel van de grens, in cijfers, een balkje en woorden.
+private struct PersonalLimitRow: View {
+    let use: PersonalUse
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            LabeledContent("Privé", value: use.text)
+            ProgressView(value: min(max(use.wholeKm, 0), use.limitKm), total: max(1, use.limitKm))
+                .tint(use.status == .good ? Color.good : use.status == .soon ? Color.warning : Color.late)
+                .accessibilityHidden(true)
+            StatusLabel(status: use.status, text: use.statusText)
+            if use.needsReview > 0 {
+                Text(use.needsReview == 1 ? "1 rit is nog niet nagekeken en telt mee zoals hij nu staat."
+                     : "\(use.needsReview) ritten zijn nog niet nagekeken en tellen mee zoals ze nu staan.")
+                    .font(.caption).foregroundStyle(Color.muted)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

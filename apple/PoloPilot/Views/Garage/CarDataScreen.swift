@@ -2,13 +2,13 @@ import PoloCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Proef: gegevens van de auto uit een ZIP van het EU Data Act-portaal. De app vraagt nooit om je wachtwoord.
+/// Proef: gegevens van de auto uit ZIP-bestanden van het EU Data Act-portaal. De app vraagt nooit om je wachtwoord.
 struct CarDataScreen: View {
     @Environment(TripController.self) private var controller
     @State private var result: PortalImport.Result?
     @State private var isImporting = false
     @State private var isReading = false
-    @State private var message: String?
+    @State private var messages: [String] = []
     /// Wat je net hebt overgenomen, of waarom dat niet kon.
     @State private var notes: [String: String] = [:]
 
@@ -17,17 +17,27 @@ struct CarDataScreen: View {
             steps
             importSection
             if let result {
-                if result.values.isEmpty { unknown(result) } else { found(result.values) }
+                if !result.values.isEmpty {
+                    found(result.values)
+                    share(result)
+                } else if isUnknown(result) {
+                    unknown(result)
+                }
             }
         }
         .nightBackground()
         .navigationTitle("Autodata (proef)")
-        .fileImporter(isPresented: $isImporting, allowedContentTypes: [.zip]) { choice in
-            if case .success(let url) = choice { Task { await load(url) } }
+        .fileImporter(isPresented: $isImporting, allowedContentTypes: [.zip], allowsMultipleSelection: true) { choice in
+            if case .success(let urls) = choice, !urls.isEmpty { Task { await load(urls) } }
         }
         #if DEBUG
         .onAppear {
-            if Demo.screen == "autodata" { result = PortalImport.Result(values: Demo.carData(now: Date()), files: [], fields: []) }
+            if Demo.screen == "autodata" {
+                let demo = PortalImport.Result(values: Demo.carData(now: Date()), files: [], fields: ["fuel_level_current_level", "mileage"],
+                                               total: 5, empty: 3)
+                result = demo
+                messages = Self.messages(for: demo)
+            }
         }
         #endif
     }
@@ -38,7 +48,7 @@ struct CarDataScreen: View {
             Text("2. Bevestig dat jij de auto gebruikt en vraag de gegevens aan.")
             Text("3. Wacht tot er bestanden klaarstaan. Dat kan even duren.")
             Text("4. Download een ZIP en bewaar die in Bestanden.")
-            Text("5. Kies die ZIP hieronder.")
+            Text("5. Kies die ZIP hieronder. Meer tegelijk mag ook.")
             if let url = URL(string: "https://eu-data-act.vwgroup-datahub.com/de/en/eu-data-act.html") {
                 Link("Naar het portaal", destination: url)
             }
@@ -51,24 +61,22 @@ struct CarDataScreen: View {
 
     private var importSection: some View {
         Section {
-            Button("Kies de ZIP", systemImage: "doc.zipper") { isImporting = true }.disabled(isReading)
+            Button("Kies ZIP-bestanden", systemImage: "doc.zipper") { isImporting = true }.disabled(isReading)
             if isReading { ProgressView("Lezen") }
-            if let message { Text(message).foregroundStyle(Color.warning) }
+            ForEach(messages, id: \.self) { Text($0).foregroundStyle(Color.warning) }
         }
     }
 
     private func found(_ values: CarData) -> some View {
         Section {
             if let odometer = values.odometer { odometerRow(odometer) }
-            if let fuel = values.fuelPercent {
-                row("Tankinhoud", "\(fuel.value)%", fuel.measuredAt)
-            }
+            if values.fuelPercent != nil || values.rangeKm != nil { fuelRows(values) }
             serviceRow("Inspectiebeurt", km: values.inspectionKm, days: values.inspectionDays, values: values)
             serviceRow("Olie verversen", km: values.oilKm, days: values.oilDays, values: values)
         } header: {
             Text("Gevonden")
         } footer: {
-            Text("Er verandert pas iets als je op Neem over tikt. De tankinhoud zie je alleen; de app rekent met je tankbeurten.")
+            Text("Er verandert pas iets als je op Neem over tikt. Na een nieuwe tankbeurt rekent de app weer met je tankbeurten.")
         }
     }
 
@@ -79,6 +87,18 @@ struct CarDataScreen: View {
                 adopt("stand") { note(for: controller.adoptOdometer(reading.value, at: date)) }
             } else {
                 Text("Zonder meetmoment neemt de app de stand niet over.").font(.caption).foregroundStyle(Color.muted)
+            }
+        }
+    }
+
+    private func fuelRows(_ values: CarData) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let fuel = values.fuelPercent { row("Tankinhoud", "\(fuel.value)%", fuel.measuredAt) }
+            if let range = values.rangeKm { row("Actieradius", "\(Dutch.number(Double(range.value))) km", range.measuredAt) }
+            if let measurement = values.fuelMeasurement {
+                adopt("tank") { note(for: controller.adoptFuel(measurement)) }
+            } else {
+                Text("Zonder meetmoment neemt de app dit niet over.").font(.caption).foregroundStyle(Color.muted)
             }
         }
     }
@@ -104,6 +124,9 @@ struct CarDataScreen: View {
             LabeledContent(title, value: value)
             Text(measuredAt.map { "Gemeten op \(Dutch.day($0)) om \(Dutch.clock($0))" } ?? "Meetmoment onbekend")
                 .font(.caption).foregroundStyle(Color.muted)
+            if CarData.Reading(0, at: measuredAt).isStale(at: Date()) {
+                Text("Verouderd").font(.caption.bold()).foregroundStyle(Color.warning)
+            }
         }
         .accessibilityElement(children: .combine)
     }
@@ -118,8 +141,25 @@ struct CarDataScreen: View {
         }
     }
 
+    private func names(_ result: PortalImport.Result) -> String {
+        (["Bestanden:"] + result.files + ["Velden:"] + result.fields).joined(separator: "\n")
+    }
+
+    private func share(_ result: PortalImport.Result) -> some View {
+        Section {
+            ShareLink(item: names(result)) { Label("Deel de veldnamen", systemImage: "square.and.arrow.up") }
+        } footer: {
+            Text("Alleen namen, geen waarden.")
+        }
+    }
+
+    /// Er stond iets in de bestanden, maar de app herkent er niets van.
+    private func isUnknown(_ result: PortalImport.Result) -> Bool {
+        !result.differentCars && result.total > result.empty + result.unreadable + result.tooLarge
+    }
+
     private func unknown(_ result: PortalImport.Result) -> some View {
-        let names = (["Bestanden:"] + result.files + ["Velden:"] + result.fields).joined(separator: "\n")
+        let names = names(result)
         return Section {
             Text("De app herkent in dit bestand niets. Er is niets veranderd.")
             ShareLink(item: names) { Label("Deel de namen", systemImage: "square.and.arrow.up") }
@@ -140,27 +180,38 @@ struct CarDataScreen: View {
         }
     }
 
+    private func note(for outcome: TripController.FuelAdoption) -> String {
+        switch outcome {
+        case .adopted: "Overgenomen."
+        case .refuelled(let date): "Niet overgenomen: je hebt na deze meting getankt, op \(Dutch.day(date)) om \(Dutch.clock(date))."
+        case .older: "Niet overgenomen: je nam al een nieuwere meting over."
+        case .failed: "Bewaren lukt niet."
+        }
+    }
+
+    private static func messages(for result: PortalImport.Result) -> [String] {
+        if result.differentCars { return ["Deze bestanden zijn van verschillende auto's. Er is niets overgenomen."] }
+        return PortalData.notices(total: result.total, empty: result.empty, unreadable: result.unreadable, tooLarge: result.tooLarge)
+    }
+
     private static func left(_ value: Int, _ unit: String) -> String {
         value < 0 ? "\(Dutch.number(Double(-value))) \(unit) te laat" : "nog \(Dutch.number(Double(value))) \(unit)"
     }
 
-    private func load(_ url: URL) async {
-        message = nil
+    private func load(_ urls: [URL]) async {
+        messages = []
         result = nil
         notes = [:]
         isReading = true
         defer { isReading = false }
         do {
-            // Het portaal geeft zo een bestand als er niets te melden is.
-            guard !url.lastPathComponent.hasSuffix("_no_content_found.zip") else {
-                message = "In dit bestand zitten geen gegevens. Kies een ander bestand van het portaal."
-                return
-            }
-            result = try await Task.detached { try PortalImport.read(url) }.value
-        } catch Zip.Failure.tooLarge {
-            message = "Dit bestand is te groot."
+            let found = try await Task.detached { try PortalImport.read(urls) }.value
+            result = found
+            messages = Self.messages(for: found)
+        } catch PortalImport.Failure.tooMany {
+            messages = ["Kies hooguit \(PortalImport.maxArchives) bestanden tegelijk."]
         } catch {
-            message = "Deze ZIP is niet te lezen."
+            messages = ["Samen zijn deze bestanden te groot. Kies er minder tegelijk."]
         }
     }
 }

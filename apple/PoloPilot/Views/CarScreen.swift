@@ -32,7 +32,7 @@ struct CarScreen: View {
                     MonthsCard(trips: controller.trips) { open(.stats) }
                     HStack(spacing: 16) {
                         ConsumptionCard(periods: FuelLog.consumption(controller.refuels)) { open(.fuel) }
-                        CostCard(refuels: controller.refuels) { open(.fuel) }
+                        CostCard(refuels: controller.refuels, byCard: controller.car.paysFuelByCard) { open(.fuel) }
                     }
                     if let last = controller.trips.first { LastTripCard(trip: last) { open(.log) } }
                     Text("Onderhoud").font(.title2.bold()).accessibilityAddTraits(.isHeader)
@@ -130,6 +130,7 @@ struct CarScreen: View {
             Tile(title: "Kilometerstand", value: odometer.map { Dutch.number(Double($0)) } ?? "–", caption: odometer == nil ? "Nog niet ingevuld" : "Schatting in km")
             inspectionTile(now)
             serviceTile(odometer, now)
+            if let use = controller.personalUse { personalTile(use) }
             if controller.car.hasRecall {
                 garageLink(.recalls) { Tile(title: "Terugroepactie", value: "Open", caption: "Volgens de RDW", status: .late) }
             }
@@ -155,6 +156,15 @@ struct CarScreen: View {
         let value: String = left.map { $0 < 0 ? "Nu nodig" : "\(Dutch.number(Double($0))) km" } ?? car.serviceDate.map { Dutch.day($0) } ?? "–"
         let caption: String = car.serviceKm.map { "Bij \(Dutch.number(Double($0))) km" } ?? (car.serviceDate == nil ? "Nog niet ingevuld" : "Uiterlijk op")
         return garageLink(.maintenance) { Tile(title: "Volgende beurt", value: value, caption: caption, status: status) }
+    }
+
+    private func personalTile(_ use: PersonalUse) -> some View {
+        Button { open(.log) } label: {
+            Tile(title: "Privé dit jaar", value: "\(Dutch.number(use.wholeKm)) km", caption: "Van \(Dutch.number(use.limitKm)) km",
+                 status: use.status, statusText: use.statusText)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opent je ritten")
     }
 
     private func garageLink(_ route: GarageRoute, @ViewBuilder _ tile: () -> some View) -> some View {
@@ -245,6 +255,9 @@ private struct FuelGauge: View {
                 Text(hasFactory ? "Noteer een volle tank met kilometerstand. Dan schat de app je bereik."
                      : "Noteer twee keer een volle tank met kilometerstand. Dan schat de app je bereik uit je eigen verbruik.")
                     .font(.subheadline).foregroundStyle(Color.muted)
+            }
+            if tripRange == nil, let source = fuel?.sourceText() {
+                Text(source).font(.subheadline).foregroundStyle(Color.muted)
             }
             if fuel?.isFactory == true {
                 Text("Schatting volgens fabrieksopgave").font(.subheadline).foregroundStyle(Color.muted)
@@ -368,6 +381,8 @@ private struct Sparkline: Shape {
 
 private struct CostCard: View {
     let refuels: [Refuel]
+    /// Met een tankpas is een prijs per kilometer niet jouw kostenpost.
+    let byCard: Bool
     let action: () -> Void
 
     var body: some View {
@@ -383,7 +398,9 @@ private struct CostCard: View {
                 Text(stats.refuelCount == 1 ? "1 keer getankt deze maand" : "\(stats.refuelCount) keer getankt deze maand")
                     .font(.caption).foregroundStyle(Color.muted)
                 Spacer(minLength: 0)
-                if let perKm = FuelLog.costPerKm(FuelLog.consumption(refuels)) {
+                if byCard {
+                    Text("Via de tankpas").font(.subheadline.weight(.semibold))
+                } else if let perKm = FuelLog.costPerKm(FuelLog.consumption(refuels)) {
                     Text("\(Dutch.euro(perKm, decimals: 3)) per km").font(.subheadline.weight(.semibold)).monospacedDigit()
                 }
             }

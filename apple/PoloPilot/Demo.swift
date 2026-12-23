@@ -34,7 +34,19 @@ enum Demo {
             car.availableFrom = now.addingTimeInterval(-500 * 86_400)
             car.kmRate = 0.25
         }
+        let isLease = screen == "leaseauto" || screen == "rapport-lease"
+        if isLease {
+            car.availableFrom = now.addingTimeInterval(-500 * 86_400)
+            (car.isCompanyCar, car.tracksPersonalLimit, car.hasFuelCard) = (true, true, true)
+        }
+        if screen == "auto-volkswagen" {
+            car.portalFuelPercent = 62
+            car.portalRangeKm = 480
+            car.portalFuelReadAt = now.addingTimeInterval(-7200)
+        }
         controller.save(car)
+        // Altijd zetten, net als het thema.
+        controller.settings.destination = screen == "omrijden" ? destination : nil
         // Het tankformulier opent met een verzonnen bon.
         if screen == "bon" { controller.showsRefuel = true }
         controller.garage.loadDemo(garage(now: now))
@@ -54,8 +66,16 @@ enum Demo {
             extraRoutes[back.id] = returnRoute(now: now)
             all.append(back)
         }
+        if screen == "auto-volkswagen" {
+            // Een korte rit na de meting, zodat de herkomst ook de gereden kilometers noemt.
+            var drive = Trip(startedAt: now.addingTimeInterval(-3600))
+            drive.endedAt = drive.startedAt.addingTimeInterval(900)
+            drive.gpsMeters = 12_000
+            all.append(drive)
+        }
         // Zonder tankbeurten staan de prijzen en de kaart op de schermafdruk in beeld.
-        let fills = ["tanken-kaart", "tanken-grens"].contains(screen) ? [] : refuels(now: now)
+        let fills = ["tanken-kaart", "tanken-grens", "omrijden"].contains(screen) ? [] : refuels(now: now)
+        if isLease { all = leaseTrips(now: now) }
         controller.loadDemo(active: active, trips: all.sorted { $0.startedAt > $1.startedAt }, refuels: fills,
                             route: route(now: now), places: showsPlaces ? places : [], journeys: journeys, extraRoutes: extraRoutes)
     }
@@ -99,6 +119,29 @@ enum Demo {
             short.endOdometer = 46_938
         }
         return [long, short] + older
+    }
+
+    /// Ritten van dit jaar met samen 430 km privé, waarvan één nog na te kijken.
+    static func leaseTrips(now: Date) -> [Trip] {
+        // Allemaal in dit jaar, ook begin januari.
+        let year = Calendar.current.dateInterval(of: .year, for: now)?.start ?? now
+        let step = max(60, now.timeIntervalSince(year) / 8)
+        let home = Place(latitude: 52.060, longitude: 5.110, address: "Voorbeeldstraat 1, Utrecht")
+        let work = Place(latitude: 52.160, longitude: 5.390, address: "Kantoorweg 10, Amersfoort")
+        let drives: [(km: Double, purpose: TripPurpose, review: Bool)] = [
+            (27, .business, false), (64, .personal, true), (38, .business, false), (182, .personal, false),
+            (27, .business, false), (96, .personal, false), (88, .personal, false),
+        ]
+        var odometer = 12_000
+        return drives.enumerated().map { index, drive in
+            var trip = Trip(purpose: drive.purpose, startedAt: year.addingTimeInterval(Double(index) * step), startOdometer: odometer)
+            odometer += Int(drive.km)
+            trip.endedAt = trip.startedAt.addingTimeInterval(min(step, drive.km * 60))
+            trip.endOdometer = odometer
+            (trip.start, trip.end) = (home, work)
+            trip.needsReview = drive.review
+            return trip
+        }
     }
 
     /// De terugweg van de lange rit, voor de reis.
@@ -153,7 +196,21 @@ enum Demo {
         let measured = now.addingTimeInterval(-7200)
         func reading(_ value: Int) -> CarData.Reading { CarData.Reading(value, at: measured) }
         return CarData(odometer: reading(48_600), fuelPercent: reading(62), inspectionKm: reading(11_400),
-                       inspectionDays: reading(214), oilKm: reading(1200), oilDays: reading(40))
+                       inspectionDays: reading(214), oilKm: reading(1200), oilDays: reading(40), rangeKm: reading(480))
+    }
+
+    static let destination = Place(latitude: 47.000, longitude: 11.500, address: "Voorbeeldplein 1, Brenner")
+
+    /// Verzonnen omwegen, zodat de vergelijking zonder netwerk te zien is.
+    static var detourOptions: [DetourRanking.Option] {
+        let extra: [(km: Double, minutes: Double)] = [(6, 9), (0.4, 1), (11, 14)]
+        let chosen = [borderStations[0], borderStations[2], borderStations[0]]
+        return extra.indices.map { index in
+            var station = chosen[index]
+            if index == 2 { (station.id, station.name, station.price) = ("at-3", "Tankstelle Beispiel", 1.629) }
+            return DetourRanking.Option(station: station, viaKm: 60 + extra[index].km, viaMinutes: 45 + extra[index].minutes,
+                                        directKm: 60, directMinutes: 45)
+        }
     }
 
     /// Verzonnen onderhoud, uitgaven en papieren.

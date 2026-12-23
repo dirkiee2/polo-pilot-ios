@@ -8,6 +8,7 @@ struct FuelScreen: View {
     @State private var calculator = DetourInput()
     @State private var addsRefuel = false
     @State private var showsMap = false
+    @State private var comparison = RouteComparison()
 
     var body: some View {
         NavigationStack {
@@ -45,6 +46,8 @@ struct FuelScreen: View {
                 } footer: {
                     PriceFooter(fetchedAt: fuel.fetchedAt, sources: fuel.sources)
                 }
+                RouteComparisonSection(model: comparison, liters: Dutch.decimal(calculator.liters),
+                                       consumption: Dutch.decimal(calculator.consumption), use: { use($0) })
                 DetourSection(input: $calculator, usesFactory: ownConsumption == nil && controller.car.factory != nil)
             }
             .nightBackground()
@@ -60,6 +63,7 @@ struct FuelScreen: View {
         .onAppear {
             if Demo.screen == "getankt" { addsRefuel = true }
             switch Demo.screen {
+            case "omrijden": comparison.loadDemo(Demo.detourOptions)
             case "tanken": fuel.loadDemo(Demo.stations)
             case "tanken-kaart":
                 fuel.loadDemo(Demo.borderStations, sources: [.austria, .italy])
@@ -68,6 +72,7 @@ struct FuelScreen: View {
                 fuel.loadDemo(Demo.borderStations, sources: [.austria, .italy], message: "Duitse prijzen ophalen lukt nu niet.")
             default: return
             }
+            if Demo.screen == "omrijden" { return }
             calculator = DetourInput(route: "1,899", detour: "1,749", liters: "30", km: "6", minutes: "9", consumption: "6,0",
                                      typedLiters: true, typedConsumption: true)
         }

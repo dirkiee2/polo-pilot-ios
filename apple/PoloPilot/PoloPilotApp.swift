@@ -126,11 +126,11 @@ extension AppTab {
     static var initial: AppTab {
         #if DEBUG
         switch Demo.screen {
-        case "ritten", "kaart", "toevoegen", "splitsen", "sluitcontrole", "nakijken", "zoeken", "reizen", "reis", "rapport": return .log
+        case "ritten", "kaart", "toevoegen", "splitsen", "sluitcontrole", "nakijken", "zoeken", "reizen", "reis", "rapport", "leaseauto", "rapport-lease": return .log
         case "statistiek": return .stats
-        case "tanken", "tanken-kaart", "tanken-grens", "getankt", "bon": return .fuel
+        case "tanken", "tanken-kaart", "tanken-grens", "getankt", "bon", "omrijden": return .fuel
         case "garage", "onderhoud", "kosten", "handschoenenkastje", "voertuig", "terugroepactie", "checklist", "autodata": return .garage
-        case "auto", "auto-rijdt", "auto-leeg", "auto-onder", "parkeren", "instellingen", "startvenster", "plekken", "instelhulp": return .car
+        case "auto", "auto-volkswagen", "auto-rijdt", "auto-leeg", "auto-onder", "parkeren", "instellingen", "startvenster", "plekken", "instelhulp": return .car
         default: return .trip
         }
         #else

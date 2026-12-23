@@ -21,15 +21,18 @@ public struct CarData: Equatable, Sendable {
     public var inspectionDays: Reading?
     public var oilKm: Reading?
     public var oilDays: Reading?
+    /// Actieradius in kilometers.
+    public var rangeKm: Reading?
 
     public init(odometer: Reading? = nil, fuelPercent: Reading? = nil, inspectionKm: Reading? = nil, inspectionDays: Reading? = nil,
-                oilKm: Reading? = nil, oilDays: Reading? = nil) {
+                oilKm: Reading? = nil, oilDays: Reading? = nil, rangeKm: Reading? = nil) {
         self.odometer = odometer
         self.fuelPercent = fuelPercent
         self.inspectionKm = inspectionKm
         self.inspectionDays = inspectionDays
         self.oilKm = oilKm
         self.oilDays = oilDays
+        self.rangeKm = rangeKm
     }
 
     public var isEmpty: Bool { self == CarData() }
@@ -41,32 +44,100 @@ public struct CarData: Equatable, Sendable {
     }
 }
 
+public extension CarData {
+    /// Tankinhoud en actieradius die je samen kunt overnemen.
+    struct FuelMeasurement: Equatable, Sendable {
+        public var percent: Int?
+        public var rangeKm: Int?
+        public var readAt: Date
+
+        public init(percent: Int?, rangeKm: Int?, readAt: Date) {
+            self.percent = percent
+            self.rangeKm = rangeKm
+            self.readAt = readAt
+        }
+    }
+
+    /// `nil` zonder meetmoment. Liggen de twee metingen meer dan een uur uit elkaar, dan telt alleen de nieuwste,
+    /// want anders horen ze niet bij dezelfde tank.
+    var fuelMeasurement: FuelMeasurement? {
+        let dates = [fuelPercent?.measuredAt, rangeKm?.measuredAt].compactMap { $0 }
+        guard let newest = dates.max() else { return nil }
+        func current(_ reading: Reading?) -> Reading? {
+            reading.flatMap { item in item.measuredAt.flatMap { newest.timeIntervalSince($0) <= 3600 ? item : nil } }
+        }
+        let percent = current(fuelPercent), range = current(rangeKm)
+        // Het vroegste moment van de twee: dan gaan er eerder te veel dan te weinig gereden kilometers af.
+        let readAt = [percent?.measuredAt, range?.measuredAt].compactMap { $0 }.min() ?? newest
+        return FuelMeasurement(percent: percent?.value, rangeKm: range?.value, readAt: readAt)
+    }
+}
+
+public extension CarData.Reading {
+    /// Vanaf 30 minuten kan de auto al iets anders aangeven. Zonder meetmoment is de leeftijd onbekend.
+    func isStale(at now: Date) -> Bool {
+        measuredAt.map { now.timeIntervalSince($0) >= 30 * 60 } ?? false
+    }
+}
+
 public enum PortalData {
     /// Deze waarden betekenen dat er niets is gemeten.
     private static let empty: Set<Double> = [2_147_483_647, 4_294_967_294, 4_294_967_295]
 
+    /// Wat er uit een of meer ZIP-bestanden samen komt.
+    public struct Summary: Equatable, Sendable {
+        public var values = CarData()
+        public var fieldNames: [String] = []
+        /// Bestanden waarin de lijst met gegevens leeg was.
+        public var empty = 0
+        public var unreadable = 0
+        /// De bestanden horen bij meer dan één auto. Dan wordt er niets overgenomen.
+        public var differentCars = false
+    }
+
     /// Voegt de gegevens van een of meer JSON-bestanden samen.
     public static func read(_ files: [Data]) -> (values: CarData, fieldNames: [String]) {
+        let summary = read(archives: [files])
+        return (summary.values, summary.fieldNames)
+    }
+
+    /// Elk onderdeel van `archives` zijn de JSON-bestanden uit één ZIP. Per veld wint de nieuwste meting over alles.
+    public static func read(archives: [[Data]]) -> Summary {
+        var summary = Summary()
         var entries: [(name: String, value: Double?, time: Date?)] = []
         var milesUnit = false
         var names: Set<String> = []
-        for file in files {
-            guard let json = try? JSONSerialization.jsonObject(with: file) else { continue }
-            guard let list = (json as? [String: Any])?["Data"] as? [[String: Any]] else {
-                collectKeys(json, into: &names, depth: 0)
-                continue
-            }
-            for item in list {
-                guard let name = item["dataFieldName"] as? String else {
-                    names.formUnion(item.keys)
+        // Alleen om te vergelijken. Het chassisnummer verlaat deze functie niet.
+        var cars: Set<String> = []
+        for archive in archives {
+            var parsed = 0, emptyLists = 0
+            for file in archive {
+                guard let json = try? JSONSerialization.jsonObject(with: file) else { continue }
+                parsed += 1
+                if let vin = (json as? [String: Any])?["vin"] as? String, !vin.isEmpty { cars.insert(vin.uppercased()) }
+                guard let list = (json as? [String: Any])?["Data"] as? [[String: Any]] else {
+                    collectKeys(json, into: &names, depth: 0)
                     continue
                 }
-                names.insert(name)
-                let text = item["value"] as? String
-                if name == "mileage.unit", text?.uppercased().hasPrefix("MI") == true { milesUnit = true }
-                let value = text.flatMap(Double.init) ?? (item["value"] as? NSNumber)?.doubleValue
-                entries.append((name, value, (item["timestampUtc"] as? String).flatMap(timestamp)))
+                if list.isEmpty { emptyLists += 1 }
+                for item in list {
+                    guard let name = item["dataFieldName"] as? String else {
+                        names.formUnion(item.keys)
+                        continue
+                    }
+                    names.insert(name)
+                    let text = item["value"] as? String
+                    if name == "mileage.unit", text?.uppercased().hasPrefix("MI") == true { milesUnit = true }
+                    let value = text.flatMap(Double.init) ?? (item["value"] as? NSNumber)?.doubleValue
+                    entries.append((name, value, (item["timestampUtc"] as? String).flatMap(timestamp)))
+                }
             }
+            if !archive.isEmpty, parsed == 0 { summary.unreadable += 1 }
+            if parsed > 0, emptyLists == parsed { summary.empty += 1 }
+        }
+        guard cars.count <= 1 else {
+            summary.differentCars = true
+            return summary
         }
 
         /// De nieuwste meting. Bij gelijke tijd de hoogste, want oude kopieën staan er ook tussen.
@@ -79,14 +150,44 @@ public enum PortalData {
             .map { CarData.Reading(Int((sign * $0.value).rounded()), at: $0.time) }
         }
 
-        let data = CarData(
+        // Rekent de auto in mijlen, dan is ook de actieradius in mijlen. Nul telt niet: zo kan een veld heten dat deze auto niet kent.
+        func range(_ field: String) -> CarData.Reading? { milesUnit ? nil : latest([field], 1...2000) }
+
+        /// De eerste, tenzij de tweede later is gemeten.
+        func newest(_ first: CarData.Reading?, _ second: CarData.Reading?) -> CarData.Reading? {
+            guard let first, let second else { return first ?? second }
+            return (second.measuredAt ?? .distantPast) > (first.measuredAt ?? .distantPast) ? second : first
+        }
+
+        summary.values = CarData(
             odometer: latest(milesUnit ? ["mileage"] : ["mileage", "mileage.value"], 1...2_000_000),
             fuelPercent: latest(["fuel_level_current_level"], 0...100),
             inspectionKm: latest(["maintenance_interval_distance_until_inspection"], -100_000...100_000, sign: -1),
             inspectionDays: latest(["maintenance_interval__time_until_inspection"], -3_000...3_000, sign: -1),
             oilKm: latest(["maintenance_interval_distance_until_oil_change"], -100_000...100_000, sign: -1),
-            oilDays: latest(["maintenance_interval__time_until_oil_change"], -3_000...3_000, sign: -1))
-        return (data, names.map(redacted).sorted())
+            oilDays: latest(["maintenance_interval__time_until_oil_change"], -3_000...3_000, sign: -1),
+            rangeKm: newest(range("cruising_range_combined"), range("cruising_range_primary_engine")))
+        summary.fieldNames = names.map(redacted).sorted()
+        return summary
+    }
+
+    /// Wat je na het lezen moet weten over bestanden die niets opleverden.
+    public static func notices(total: Int, empty: Int, unreadable: Int, tooLarge: Int) -> [String] {
+        if total > 0, empty == total {
+            let which = total == 1 ? "In dit bestand zitten" : "In deze bestanden zitten"
+            return ["\(which) geen gegevens. Dat is normaal als de auto stilstond. Er is niets veranderd."]
+        }
+        var result: [String] = []
+        if empty > 0 { result.append("In \(empty) van de \(total) bestanden zaten geen gegevens.") }
+        if unreadable > 0 {
+            result.append(total == 1 ? "Deze ZIP is niet te lezen."
+                          : "\(unreadable) van de \(total) bestanden \(unreadable == 1 ? "was" : "waren") niet te lezen.")
+        }
+        if tooLarge > 0 {
+            result.append(total == 1 ? "Dit bestand is te groot."
+                          : "\(tooLarge) van de \(total) bestanden \(tooLarge == 1 ? "was" : "waren") te groot.")
+        }
+        return result
     }
 
     /// Haalt alles weg wat een chassisnummer of e-mailadres kan zijn, voor namen die je doorgeeft.

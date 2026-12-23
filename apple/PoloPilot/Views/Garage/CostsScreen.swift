@@ -54,7 +54,8 @@ struct CostsScreen: View {
     }
 
     private func summarize(_ interval: DateInterval, _ now: Date) -> CostSummary {
-        CarCosts.summary(trips: controller.trips, refuels: controller.refuels, garage: garage.data, interval: interval, now: now, calendar: calendar)
+        CarCosts.summary(trips: controller.trips, refuels: controller.refuels, garage: garage.data, interval: interval, now: now, calendar: calendar,
+                         fuelByCard: controller.car.paysFuelByCard)
     }
 
     /// Bij een maand laat de grafiek ook de vijf maanden ervoor zien.
@@ -90,6 +91,7 @@ struct CostsScreen: View {
             }
         } footer: {
             Text("Alleen wat je hebt ingevuld, zonder afschrijving."
+                 + (controller.car.paysFuelByCard ? " Brandstof via de tankpas telt niet mee." : "")
                  + (summary.fuelIsIncomplete ? " Niet van elke tankbeurt is het bedrag bekend." : ""))
         }
     }
@@ -119,7 +121,8 @@ struct CostsScreen: View {
     private var expenses: some View {
         Section("Uitgaven") {
             if garage.data.expenses.isEmpty {
-                Text("Voeg vaste lasten, tol of een vignet toe met de plusknop. Tankbeurten en onderhoud tellen vanzelf mee.")
+                Text("Voeg vaste lasten, tol of een vignet toe met de plusknop. "
+                     + (controller.car.paysFuelByCard ? "Onderhoud telt vanzelf mee." : "Tankbeurten en onderhoud tellen vanzelf mee."))
                     .foregroundStyle(Color.muted)
             }
             ForEach(garage.data.expenses) { expense in

@@ -85,9 +85,13 @@ public struct JourneySummary: Equatable, Sendable {
     public var fuelPaid = 0.0
     public var refuelsWithoutAmount = 0
     public var expenseTotal = 0.0
-    public var total: Double { fuelPaid + expenseTotal }
+    /// Met een tankpas staat het getankte bedrag buiten het totaal.
+    public var fuelByCard = false
+    public var total: Double { (fuelByCard ? 0 : fuelPaid) + expenseTotal }
 
-    public init(_ journey: Journey, trips all: [Trip], refuels: [Refuel], expenses: [Expense], calendar: Calendar) {
+    public init(_ journey: Journey, trips all: [Trip], refuels: [Refuel], expenses: [Expense], calendar: Calendar,
+                fuelByCard: Bool = false) {
+        self.fuelByCard = fuelByCard
         let period = journey.period(trips: all, calendar: calendar)
         trips = journey.trips(in: all)
         self.refuels = refuels.filter { journey.includes($0.id, date: $0.date, period: period) }.sorted { $0.date < $1.date }

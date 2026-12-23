@@ -47,8 +47,21 @@ public struct Car: Codable, Equatable, Sendable {
     /// Kilometerstand die je uit het portaal van Volkswagen hebt overgenomen, met het meetmoment.
     public var odometerReading: Int?
     public var odometerReadAt: Date?
+    public var isCompanyCar = false
+    /// Alleen bij een auto van de zaak: bewaak de 500 km privé per jaar.
+    public var tracksPersonalLimit = false
+    /// Alleen bij een auto van de zaak: brandstof gaat via een tankpas.
+    public var hasFuelCard = false
+    /// Tankinhoud (procent) en actieradius uit het portaal, met het meetmoment.
+    public var portalFuelPercent: Int?
+    public var portalRangeKm: Int?
+    public var portalFuelReadAt: Date?
 
     public init() {}
+
+    public var watchesPersonalLimit: Bool { isCompanyCar && tracksPersonalLimit }
+    /// Brandstof is dan niet jouw kostenpost.
+    public var paysFuelByCard: Bool { isCompanyCar && hasFuelCard }
 
     /// De fabrieksopgave, maar alleen zolang het kenteken niet is gewijzigd.
     public var factory: Double? { factoryPlate == LicensePlate.normalized(plate) ? factoryConsumption : nil }
@@ -74,6 +87,12 @@ public struct Car: Codable, Equatable, Sendable {
         kmRate = try values.decodeIfPresent(Double.self, forKey: .kmRate)
         odometerReading = try values.decodeIfPresent(Int.self, forKey: .odometerReading)
         odometerReadAt = try values.decodeIfPresent(Date.self, forKey: .odometerReadAt)
+        isCompanyCar = try values.decodeIfPresent(Bool.self, forKey: .isCompanyCar) ?? isCompanyCar
+        tracksPersonalLimit = try values.decodeIfPresent(Bool.self, forKey: .tracksPersonalLimit) ?? tracksPersonalLimit
+        hasFuelCard = try values.decodeIfPresent(Bool.self, forKey: .hasFuelCard) ?? hasFuelCard
+        portalFuelPercent = try values.decodeIfPresent(Int.self, forKey: .portalFuelPercent)
+        portalRangeKm = try values.decodeIfPresent(Int.self, forKey: .portalRangeKm)
+        portalFuelReadAt = try values.decodeIfPresent(Date.self, forKey: .portalFuelReadAt)
     }
 }
 
@@ -121,15 +140,19 @@ public enum CarEstimate {
     public static func odometer(trips: [Trip], refuels: [Refuel], active: Trip? = nil, car: Car? = nil, now: Date) -> Int? {
         let all = trips + (active.map { [$0] } ?? [])
         guard let last = lastReading(trips: all, refuels: refuels, car: car) else { return nil }
-        let since = all.reduce(0.0) { sum, trip in
+        return last.km + Int(driven(since: last.date, trips: all, now: now).rounded())
+    }
+
+    /// Kilometers die na dit moment zijn gereden. De lopende rit moet al in `trips` staan.
+    static func driven(since date: Date, trips: [Trip], now: Date) -> Double {
+        trips.reduce(0.0) { sum, trip in
             let end = trip.endedAt ?? now
-            guard end > last.date else { return sum }
-            // Is er halverwege een rit getankt, dan telt het deel van de rit daarna, naar verhouding van de tijd.
+            guard end > date else { return sum }
+            // Valt het moment halverwege een rit, dan telt het deel van de rit daarna, naar verhouding van de tijd.
             let length = end.timeIntervalSince(trip.startedAt)
-            let part = length > 0 ? min(1, end.timeIntervalSince(max(last.date, trip.startedAt)) / length) : 1
+            let part = length > 0 ? min(1, end.timeIntervalSince(max(date, trip.startedAt)) / length) : 1
             return sum + trip.distanceKm * part
         }
-        return last.km + Int(since.rounded())
     }
 
     public struct Fuel: Equatable, Sendable {
@@ -139,6 +162,9 @@ public enum CarEstimate {
         public var rangeKm: Double
         /// Gerekend met de fabrieksopgave, omdat er nog geen eigen verbruik is.
         public var isFactory = false
+        /// Alleen bij een meting uit het portaal: wanneer, en wat er sindsdien is gereden.
+        public var measuredAt: Date?
+        public var drivenKm: Double?
     }
 
     /// Rekent vanaf de laatste volle tank met kilometerstand, met je eigen gemiddelde verbruik.

@@ -22,10 +22,14 @@ struct TaxReportScreen: View {
             if let report {
                 checkSection(report)
                 distanceSection(report)
-                allowanceSection(report)
+                if controller.car.isCompanyCar { companySection(report) } else { allowanceSection(report) }
                 fileSection(report)
             }
         }
+        #if DEBUG
+        // Voor de schermafdruk: het stuk over de auto van de zaak staat onderaan.
+        .defaultScrollAnchor(Demo.screen == "rapport-lease" ? .bottom : .top)
+        #endif
         .scrollDismissesKeyboard(.interactively)
         .nightBackground()
         .navigationTitle("Belastingrapport")
@@ -160,6 +164,26 @@ struct TaxReportScreen: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Zakelijke kilometers keer je eigen tarief. In 2026 is maximaal € 0,25 per kilometer onbelast (bron: Belastingdienst, 2026). Dit is geen belastingadvies.")
                 Link("Lees dit bij de Belastingdienst", destination: URL(string: "https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/prive/auto_en_vervoer/u_reist_naar_uw_werk/eigen_vervoer/u_reist_met_eigen_vervoer_naar_uw_werk")!)
+            }
+        }
+    }
+
+    /// Met een auto van de zaak geldt er geen bedrag per kilometer, wel de grens voor privé.
+    private func companySection(_ report: TaxReport) -> some View {
+        let calendar = Calendar.current
+        let year = controller.car.watchesPersonalLimit ? PersonalUse.wholeYear(report.interval, calendar: calendar) : nil
+        let use = year.map { PersonalUse(trips: controller.trips, year: $0, car: controller.car, calendar: calendar) }
+        return Section {
+            if let use {
+                LabeledContent("Privé", value: use.text)
+                StatusLabel(status: use.status, text: use.statusText)
+            }
+        } header: {
+            Text("Auto van de zaak")
+        } footer: {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Woon-werkverkeer telt bij een auto van de zaak als zakelijke rit. Bewaar je rittenregistratie tot 5 jaar na afloop van het jaar, ook als je van werkgever wisselt (bron: Belastingdienst). Dit is geen belastingadvies.")
+                Link("Lees dit bij de Belastingdienst", destination: URL(string: "https://www.belastingdienst.nl/wps/wcm/connect/nl/auto-van-de-werkgever/content/hoe-houd-ik-een-sluitende-rittenregistratie-bij")!)
             }
         }
     }
