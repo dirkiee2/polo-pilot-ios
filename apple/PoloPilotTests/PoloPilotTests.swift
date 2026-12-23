@@ -719,6 +719,16 @@ extension RitTests {
         #expect((try? Data(contentsOf: restored.garage.url(of: "polis.pdf"))) == Data([4, 5]))
     }
 
+    @Test func bijlageUitBackupBlijftBinnenDeMap() {
+        let controller = TripController(store: temporaryStore(), settings: settings())
+        var glovebox = Glovebox()
+        glovebox.documents = [Glovebox.Document(name: "Raar", fileName: "../garage.json")]
+        let backup = Backup(createdAt: Date(), trips: [], refuels: [], car: nil, routes: [:], photo: nil,
+                            garage: GarageData(glovebox: glovebox), documents: ["../garage.json": Data([0])])
+        #expect(controller.apply(backup))
+        #expect(TripController(store: controller.garage.store, settings: settings()).garage.data.glovebox.documents.count == 1)
+    }
+
     @Test func kilometermeldingKomtMaarEenKeer() {
         let own = settings()
         var car = Car()
