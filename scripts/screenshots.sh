@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Gebruik: scripts/screenshots.sh <PoloPilot.app> <simulator-id> <map>
+# Gebruik: scripts/screenshots.sh <PoloPilot.app> <simulator-id> <map> <schermen|rit>
 set -euo pipefail
-APP="$1"; DEVICE="$2"; OUT="$3"; ID=nl.polopilot.app
+APP="$1"; DEVICE="$2"; OUT="$3"; TASK="$4"; ID=nl.polopilot.app
 mkdir -p "$OUT"
 xcrun simctl bootstatus "$DEVICE" -b
 xcrun simctl status_bar "$DEVICE" override --time "9:41" --batteryState charged --batteryLevel 100 || true
@@ -25,34 +25,41 @@ wait_for_screen() { # <bestand> <maximaal aantal seconden> <proces-id>
 }
 start_app() { xcrun simctl launch "$DEVICE" "$ID" -demo "$1" | awk '{print $NF}'; }
 
-LIMIT=240
-for screen in auto-leeg auto auto-onder auto-rijdt start rit waarschuwing pauze ritten kaart statistiek tanken getankt instellingen; do
-  xcrun simctl terminate "$DEVICE" "$ID" 2>/dev/null || true
-  PID=$(start_app "$screen")
-  wait_for_screen "$OUT/$screen.png" "$LIMIT" "$PID"
-  # Nog even voor kaarten en animaties, en dan de echte afdruk.
-  sleep 4
-  xcrun simctl io "$DEVICE" screenshot "$OUT/$screen.png" 2>/dev/null
-  echo "$screen na $SECONDS s"
-  LIMIT=60
-done
+if [ "$TASK" = schermen ]; then
+  LIMIT=240
+  for screen in auto-leeg auto auto-onder auto-rijdt start rit waarschuwing pauze ritten kaart statistiek tanken getankt instellingen; do
+    xcrun simctl terminate "$DEVICE" "$ID" 2>/dev/null || true
+    PID=$(start_app "$screen")
+    wait_for_screen "$OUT/$screen.png" "$LIMIT" "$PID"
+    # Nog even voor kaarten en animaties, en dan de echte afdruk.
+    sleep 4
+    xcrun simctl io "$DEVICE" screenshot "$OUT/$screen.png" 2>/dev/null
+    echo "$screen na $SECONDS s"
+    LIMIT=60
+  done
+  exit 0
+fi
+
 # Echte rit: 50 m/s, waarvan een deel met de app op de achtergrond. De simulator is soms traag, dus meet de tijd.
 xcrun simctl terminate "$DEVICE" "$ID" || true
 xcrun simctl location "$DEVICE" start --speed=50 --interval=1 50.00,9.00 50.40,9.00
 BEGIN=$SECONDS
-xcrun simctl launch "$DEVICE" "$ID" -demo rijden
-sleep 20
+PID=$(start_app rijden)
+wait_for_screen "$OUT/rijden-1-voorgrond.png" 600 "$PID"
+sleep 15
 xcrun simctl io "$DEVICE" screenshot "$OUT/rijden-1-voorgrond.png"
-xcrun simctl launch "$DEVICE" com.apple.Preferences
-FRONT=$((SECONDS - BEGIN))
-sleep 60
-xcrun simctl io "$DEVICE" screenshot "$OUT/rijden-2-achtergrond.png"
 FOLDER=$(xcrun simctl get_app_container "$DEVICE" "$ID" data)
-METERS=$(python3 -c 'import json,sys; print(int(json.load(open(sys.argv[1]))["trip"]["gpsMeters"]))' "$FOLDER/Library/Application Support/PoloPilot/lopend.json")
+meters() { python3 -c 'import json,sys; print(int(json.load(open(sys.argv[1]))["trip"]["gpsMeters"]))' "$FOLDER/Library/Application Support/PoloPilot/lopend.json"; }
+xcrun simctl launch "$DEVICE" com.apple.Preferences
+sleep 30
+BEFORE=$(meters)
+sleep 60
+METERS=$(meters)
 TOTAL=$((SECONDS - BEGIN))
-echo "Opgeslagen afstand na $TOTAL s op 50 m/s, waarvan $FRONT s in beeld: $METERS m"
-# Meer dan in de voorgrond kan, bewijst dat de achtergrondopname doorliep. Meer dan de tijd toelaat is fout geteld.
-[ "$METERS" -gt $((FRONT * 50 + 1000)) ] && [ "$METERS" -lt $((TOTAL * 50 + 500)) ] || { echo "::error::Onverwachte afstand: $METERS m"; exit 1; }
+xcrun simctl io "$DEVICE" screenshot "$OUT/rijden-2-achtergrond.png"
+echo "Opgeslagen afstand op de achtergrond: van $BEFORE naar $METERS m, na $TOTAL s op 50 m/s"
+# Beide metingen zijn op de achtergrond gedaan. Meer dan de tijd toelaat zou dubbel geteld zijn.
+[ $((METERS - BEFORE)) -gt 1500 ] && [ "$METERS" -lt $((TOTAL * 50 + 500)) ] || { echo "::error::Onverwachte afstand: $BEFORE naar $METERS m"; exit 1; }
 TRIP=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["trip"]["id"])' "$FOLDER/Library/Application Support/PoloPilot/lopend.json")
 LINES=$(grep -c , "$FOLDER/Library/Application Support/PoloPilot/routes/$TRIP.csv" || true)
 echo "Opgeslagen routepunten: $LINES"
