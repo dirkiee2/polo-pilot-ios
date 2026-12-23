@@ -15,6 +15,8 @@ struct RefuelSheet: View {
     @State private var missedPrevious: Bool
     @State private var station: String
     @State private var place: Place?
+    /// Door de app gevonden naam. Alleen die mag de app zelf weer weghalen.
+    @State private var foundName: String?
 
     init(_ refuel: Refuel? = nil) {
         original = refuel
@@ -69,16 +71,27 @@ struct RefuelSheet: View {
             }
         }
         .task {
-            guard original == nil, place == nil, let found = await controller.stationHere() else { return }
+            guard original == nil, place == nil, let found = await controller.stationHere(), isNow else { return }
             place = found.place
-            if station.isEmpty { station = found.name }
+            if station.isEmpty {
+                station = found.name
+                foundName = found.name
+            }
+        }
+        .onChange(of: date) {
+            // Een bon die je later invult, hoort niet bij de plek waar je nu bent.
+            guard original == nil, !isNow else { return }
+            place = nil
+            if station == foundName { station = "" }
         }
     }
 
+    private var isNow: Bool { Date().timeIntervalSince(date) < 15 * 60 }
+
     private var odometerHint: String {
         if let stand = Dutch.whole(odometer), let earlier = controller.refuels.first(where: { $0.id != original?.id && $0.date < date && $0.odometer != nil })?.odometer,
-           stand <= earlier {
-            return "Deze stand is niet hoger dan bij de vorige tankbeurt (\(Dutch.number(Double(earlier))) km)."
+           stand <= earlier || stand > earlier + 5000 {
+            return "Klopt deze stand? Bij de vorige tankbeurt stond er \(Dutch.number(Double(earlier))) km."
         }
         if odometer.isEmpty, let estimate = controller.estimatedOdometer, original == nil {
             return "Volgens GPS ongeveer \(Dutch.number(Double(estimate))) km. Met de kilometerstand rekent de app je echte verbruik uit."

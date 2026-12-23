@@ -66,8 +66,11 @@ public struct Route: Equatable, Sendable {
     }
 
     /// Het punt dat in tijd het dichtst bij `date` ligt, bijvoorbeeld de plek van een pauze.
+    /// Buiten de opgenomen tijd is de plek onbekend.
     public func point(at date: Date) -> RoutePoint? {
-        points.min { abs($0.time.timeIntervalSince(date)) < abs($1.time.timeIntervalSince(date)) }
+        guard let first = points.first, let last = points.last,
+              date >= first.time.addingTimeInterval(-300), date <= last.time.addingTimeInterval(1800) else { return nil }
+        return points.min { abs($0.time.timeIntervalSince(date)) < abs($1.time.timeIntervalSince(date)) }
     }
 
     private static func point(_ line: Substring) -> RoutePoint? {

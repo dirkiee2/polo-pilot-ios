@@ -344,11 +344,15 @@ final class TripController: NSObject {
     }
 
     private func saveRoute(closing: Bool = false) {
+        guard settings.recordsRoute else {
+            active?.skipRoute()
+            return
+        }
         guard var current = active else { return }
         let points = current.takeRoute(closing: closing)
         guard !points.isEmpty else { return }
         // Lukt het wegschrijven niet, dan blijven de punten in de lopende rit staan voor de volgende poging.
-        if settings.recordsRoute, !save({ try store.append(route: points, to: current.trip.id) }) { return }
+        guard save({ try store.append(route: points, to: current.trip.id) }) else { return }
         active = current
     }
 

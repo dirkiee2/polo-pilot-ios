@@ -47,8 +47,11 @@ public struct Consumption: Identifiable, Equatable, Sendable {
 }
 
 public enum FuelLog {
+    /// Buiten deze grenzen (liter per 100 km) klopt een kilometerstand of hoeveelheid niet.
+    static let plausible = 2.0...30.0
+
     /// Van volle tank tot volle tank. Halve tankbeurten daartussen tellen mee.
-    /// Zonder kilometerstand of na een gemiste tankbeurt is het verbruik onbekend, en wordt er niets geraden.
+    /// Zonder kilometerstand, na een gemiste tankbeurt of bij een typefout is het verbruik onbekend, en wordt er niets geraden.
     public static func consumption(_ refuels: [Refuel]) -> [Consumption] {
         var result: [Consumption] = []
         var fullAt: Int?
@@ -59,7 +62,7 @@ public enum FuelLog {
             liters += refuel.liters
             cost = cost.flatMap { sum in refuel.total.map { sum + $0 } }
             guard refuel.isFull, let odometer = refuel.odometer else { continue }
-            if let fullAt, odometer > fullAt {
+            if let fullAt, odometer > fullAt, plausible.contains(liters / Double(odometer - fullAt) * 100) {
                 result.append(Consumption(id: refuel.id, date: refuel.date, km: Double(odometer - fullAt), liters: liters, cost: cost))
             }
             fullAt = odometer

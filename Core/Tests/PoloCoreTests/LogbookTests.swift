@@ -36,6 +36,16 @@ private func sample(_ step: Int, seconds: Double, speed: Double = 30) -> GeoSamp
         #expect(route.segments.map(\.count) == [3, 2])
     }
 
+    @Test func uitEnWeerAanGeeftEenNieuwStuk() {
+        var a = ActiveTrip(trip: Trip(startedAt: t0), plan: TripPlan())
+        var saved: [RoutePoint] = []
+        for i in 0..<60 {
+            _ = a.receive([sample(i, seconds: Double(i))], now: t0 + Double(i))
+            if (20..<40).contains(i) { a.skipRoute() } else { saved += a.takeRoute() }
+        }
+        #expect(Route(points: saved).segments.count == 2)
+    }
+
     /// Een lopende rit uit build 2 kent de routevelden nog niet en moet na de update gewoon doorlopen.
     @Test func ritUitVorigeVersieBlijftLeesbaar() throws {
         var a = ActiveTrip(trip: Trip(startedAt: t0), plan: TripPlan())
@@ -74,7 +84,10 @@ private func sample(_ step: Int, seconds: Double, speed: Double = 30) -> GeoSamp
         #expect(abs((route.topSpeed ?? 0) - 32 * 3.6) < 0.001)
     }
 
-    @Test func vindtDePlekVanEenPauze() { #expect(Route(points: points).point(at: t0 + 9)?.time == t0 + 8) }
+    @Test func vindtDePlekVanEenPauze() {
+        #expect(Route(points: points).point(at: t0 + 9)?.time == t0 + 8)
+        #expect(Route(points: points).point(at: t0 - 3600) == nil)
+    }
 }
 
 @Suite struct Tankbeurten {
@@ -101,6 +114,13 @@ private func sample(_ step: Int, seconds: Double, speed: Double = 30) -> GeoSamp
         let result = FuelLog.consumption([full(0, 1000, 40), full(1, nil, 30), full(2, 2000, 30)])
         #expect(result.map(\.liters) == [60])
         #expect(result.first?.cost == nil)
+    }
+
+    @Test func typefoutInDeStandVerpestHetGemiddeldeNiet() {
+        let low = FuelLog.consumption([full(0, 48_000, 35), full(1, 4860, 36), full(2, 49_200, 36), full(3, 49_800, 36)])
+        #expect(low.map(\.km) == [600])
+        let high = FuelLog.consumption([full(0, 48_000, 35), full(1, 486_000, 36), full(2, 49_200, 36), full(3, 49_800, 36)])
+        #expect(high.map(\.km) == [600])
     }
 
     @Test func lagereStandGeeftGeenVerbruik() {

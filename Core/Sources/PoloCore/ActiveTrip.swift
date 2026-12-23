@@ -202,6 +202,12 @@ public struct ActiveTrip: Codable, Equatable, Sendable {
         return pendingRoute ?? []
     }
 
+    /// Gooit nieuwe punten weg als de route niet bewaard wordt. Een later punt begint dan een nieuw stuk.
+    public mutating func skipRoute() {
+        pendingRoute = nil
+        lastRouteTime = nil
+    }
+
     /// Een punt per vier seconden is op de kaart vloeiend en houdt een dag rijden onder een halve megabyte.
     private mutating func record(_ sample: GeoSample, afterGap: Bool = false) {
         if !afterGap, let lastRouteTime, sample.time.timeIntervalSince(lastRouteTime) < Self.routeInterval { return }
@@ -209,9 +215,10 @@ public struct ActiveTrip: Codable, Equatable, Sendable {
     }
 
     private mutating func append(_ sample: GeoSample, afterGap: Bool) {
+        let starts = afterGap || lastRouteTime == nil
         lastRouteTime = sample.time
         pendingRoute = (pendingRoute ?? []) + [RoutePoint(time: sample.time, latitude: sample.latitude, longitude: sample.longitude,
-                                                          speed: sample.speed, startsSegment: afterGap)]
+                                                          speed: sample.speed, startsSegment: starts)]
     }
 
     /// Controleert de tijdgebonden meldingen. Mag zo vaak als nodig worden aangeroepen.
