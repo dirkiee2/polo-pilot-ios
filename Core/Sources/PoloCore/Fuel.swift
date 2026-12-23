@@ -17,6 +17,19 @@ public struct FuelStation: Codable, Identifiable, Equatable, Sendable {
     public var price: Double?
     public var isOpen: Bool
     public var product: String
+
+    public init(id: String, name: String, address: String, latitude: Double, longitude: Double, distanceKm: Double,
+                price: Double?, isOpen: Bool, product: String) {
+        self.id = id
+        self.name = name
+        self.address = address
+        self.latitude = latitude
+        self.longitude = longitude
+        self.distanceKm = distanceKm
+        self.price = price
+        self.isOpen = isOpen
+        self.product = product
+    }
 }
 
 public enum FuelError: Error, Equatable, Sendable {
