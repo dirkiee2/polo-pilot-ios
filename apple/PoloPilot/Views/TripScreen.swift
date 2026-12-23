@@ -269,7 +269,8 @@ struct Tile: View {
         }
         .lineLimit(1)
         .minimumScaleFactor(0.6)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // Vult de rij van het raster, zodat tegels naast elkaar even hoog zijn.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(16)
         .background(Color.card, in: .rect(cornerRadius: 20))
         .accessibilityElement(children: .combine)
@@ -433,6 +434,18 @@ private struct FinishSheet: View {
 }
 
 /// Getalinvoer die een onleesbare waarde meteen aanwijst.
+/// Tekstveld met een vaste naam ervoor. Anders zie je na het invullen niet meer wat het is.
+struct TextRow: View {
+    let title: String
+    @Binding var text: String
+
+    var body: some View {
+        LabeledContent(title) {
+            TextField("–", text: $text).multilineTextAlignment(.trailing).accessibilityLabel(title)
+        }
+    }
+}
+
 struct NumberField: View {
     let title: String
     @Binding var text: String

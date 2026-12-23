@@ -104,7 +104,13 @@ struct StatusLabel: View {
     let status: DueStatus
 
     var body: some View {
-        Label(status.label, systemImage: symbol).font(.caption.weight(.semibold)).foregroundStyle(color)
+        // Geen `Label`: die lijnt in een lijst uit op de pictogrammen van andere regels.
+        HStack(spacing: 4) {
+            Image(systemName: symbol).accessibilityHidden(true)
+            Text(status.label)
+        }
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(color)
     }
 
     private var symbol: String {
@@ -203,7 +209,7 @@ private struct MaintenanceEditor: View {
                     DatePicker("Datum", selection: $date, in: ...Date(), displayedComponents: .date)
                     NumberField(title: "Kilometerstand", text: $odometer, unit: "km", whole: true)
                     NumberField(title: "Kosten", text: $cost, unit: "€")
-                    TextField("Garage", text: $shop)
+                    TextRow(title: "Garage", text: $shop)
                     TextField("Notitie", text: $note, axis: .vertical)
                 }
                 if kind == .tires { treadFields }

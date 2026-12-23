@@ -107,8 +107,8 @@ private struct ParkingForm: View {
         Form {
             whereSection
             Section("Plek") {
-                TextField("Etage", text: $level)
-                TextField("Vak", text: $spot)
+                TextRow(title: "Etage", text: $level)
+                TextRow(title: "Vak", text: $spot)
                 TextField("Notitie", text: $note, axis: .vertical)
             }
             photoSection

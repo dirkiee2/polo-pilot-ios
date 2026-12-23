@@ -194,7 +194,7 @@ private struct ExpenseEditor: View {
             Form {
                 Section {
                     Picker("Soort", selection: $kind) { ForEach(Expense.Kind.allCases, id: \.self) { Text($0.label) } }
-                    TextField("Omschrijving", text: $name)
+                    TextRow(title: "Omschrijving", text: $name)
                     NumberField(title: "Bedrag", text: $amount, unit: "€")
                     Picker("Herhaalt", selection: $repeats) { ForEach(Expense.Repeats.allCases, id: \.self) { Text($0.label) } }
                     DatePicker(repeats == .none ? "Datum" : "Eerste keer", selection: $date, displayedComponents: .date)

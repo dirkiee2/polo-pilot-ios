@@ -169,17 +169,17 @@ private struct GloveboxEditor: View {
                     NumberField(title: "Achter, beladen", text: $pressures[3], unit: "bar")
                 }
                 Section("Auto") {
-                    TextField("Oliesoort", text: $box.oil)
-                    TextField("Bandenmaat", text: $box.tireSize)
+                    TextRow(title: "Oliesoort", text: $box.oil)
+                    TextRow(title: "Bandenmaat", text: $box.tireSize)
                 }
                 Section("Pechhulp") {
-                    TextField("Naam", text: $box.assistanceName)
-                    TextField("Telefoonnummer", text: $box.assistancePhone).keyboardType(.phonePad)
+                    TextRow(title: "Naam", text: $box.assistanceName)
+                    TextRow(title: "Telefoonnummer", text: $box.assistancePhone).keyboardType(.phonePad)
                 }
                 if showsPolicy {
                     Section("Verzekering") {
-                        TextField("Verzekeraar", text: $box.insurer)
-                        TextField("Polisnummer", text: $box.policyNumber).autocorrectionDisabled()
+                        TextRow(title: "Verzekeraar", text: $box.insurer)
+                        TextRow(title: "Polisnummer", text: $box.policyNumber).autocorrectionDisabled()
                     }
                 }
             }
