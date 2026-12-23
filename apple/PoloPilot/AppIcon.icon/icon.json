@@ -8,8 +8,8 @@
     {
       "value": {
         "linear-gradient": [
-          "display-p3:0.10500,0.44000,0.94000,1.00000",
-          "display-p3:0.04200,0.16500,0.46000,1.00000"
+          "display-p3:0.09500,0.22000,0.45000,1.00000",
+          "display-p3:0.03600,0.07200,0.16000,1.00000"
         ]
       }
     },
@@ -17,27 +17,27 @@
       "appearance": "dark",
       "value": {
         "linear-gradient": [
-          "display-p3:0.04200,0.09500,0.22500,1.00000",
-          "display-p3:0.01600,0.02400,0.04800,1.00000"
+          "display-p3:0.04200,0.06000,0.10500,1.00000",
+          "display-p3:0.01400,0.01800,0.03200,1.00000"
         ]
       }
     }
   ],
   "groups": [
     {
-      "blur-material": 0.36,
+      "blur-material": 0.24,
       "layers": [
         {
           "fill-specializations": [
             {
               "value": {
-                "solid": "display-p3:0.99000,0.99500,1.00000,1.00000"
+                "solid": "display-p3:0.96000,0.98500,1.00000,1.00000"
               }
             },
             {
               "appearance": "dark",
               "value": {
-                "solid": "display-p3:0.96000,0.98500,1.00000,1.00000"
+                "solid": "display-p3:0.90000,0.96000,1.00000,1.00000"
               }
             },
             {
@@ -48,16 +48,16 @@
             }
           ],
           "glass": true,
-          "image-name": "chevron-left.svg",
-          "name": "Chevron Left"
+          "image-name": "center-pin.svg",
+          "name": "Center Pin"
         },
         {
           "fill-specializations": [
             {
               "value": {
                 "linear-gradient": [
-                  "display-p3:0.70000,0.90000,1.00000,1.00000",
-                  "display-p3:0.32000,0.70000,1.00000,1.00000"
+                  "display-p3:0.54000,0.84000,1.00000,1.00000",
+                  "display-p3:0.24000,0.62000,0.98000,1.00000"
                 ]
               }
             },
@@ -65,42 +65,103 @@
               "appearance": "dark",
               "value": {
                 "linear-gradient": [
-                  "display-p3:0.48000,0.80000,1.00000,1.00000",
-                  "display-p3:0.18000,0.54000,0.96000,1.00000"
+                  "display-p3:0.44000,0.78000,1.00000,1.00000",
+                  "display-p3:0.20000,0.55000,0.95000,1.00000"
                 ]
               }
             },
             {
               "appearance": "tinted",
               "value": {
-                "solid": "extended-gray:0.76000,1.00000"
+                "solid": "extended-gray:0.80000,1.00000"
               }
             }
           ],
           "glass": true,
-          "image-name": "chevron-right.svg",
-          "name": "Chevron Right"
+          "image-name": "center-hub.svg",
+          "name": "Center Hub Ring"
+        },
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "display-p3:0.99500,0.99800,1.00000,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "display-p3:0.96500,0.98800,1.00000,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-gray:1.00000,1.00000"
+              }
+            }
+          ],
+          "glass": true,
+          "image-name": "needle.svg",
+          "name": "Cockpit Needle"
+        },
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "display-p3:0.35000,0.76000,1.00000,1.00000",
+                  "display-p3:0.28000,0.92000,0.82000,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.0,
+                    "y": 0.5
+                  },
+                  "stop": {
+                    "x": 1.0,
+                    "y": 0.5
+                  }
+                }
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "display-p3:0.34000,0.76000,1.00000,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-gray:0.86000,1.00000"
+              }
+            }
+          ],
+          "glass": true,
+          "image-name": "status-pill.svg",
+          "name": "Digital Range Pill"
         }
       ],
       "lighting": "individual",
-      "name": "Pilot Chevron",
+      "name": "Needle Assembly",
       "refractivity": {
-        "depth": 0.62,
+        "depth": 0.45,
         "enabled": true,
-        "strength": 0.68
+        "strength": 0.5
       },
       "shadow-specializations": [
         {
           "value": {
-            "kind": "layer-color",
-            "opacity": 0.48
+            "kind": "neutral",
+            "opacity": 0.55
           }
         },
         {
           "appearance": "dark",
           "value": {
             "kind": "neutral",
-            "opacity": 0.62
+            "opacity": 0.65
           }
         },
         {
@@ -113,117 +174,86 @@
       ],
       "specular": true,
       "specular-highlight-placement": "outside",
-      "translucency-specializations": [
-        {
-          "value": {
-            "enabled": true,
-            "value": 0.3
-          }
-        },
-        {
-          "appearance": "dark",
-          "value": {
-            "enabled": true,
-            "value": 0.26
-          }
-        },
-        {
-          "appearance": "tinted",
-          "value": {
-            "enabled": true,
-            "value": 0.36
-          }
-        }
-      ]
+      "translucency": {
+        "enabled": true,
+        "value": 0.2
+      }
     },
     {
-      "blur-material": 0.42,
+      "blur-material": 0.46,
       "layers": [
         {
           "fill-specializations": [
             {
               "value": {
-                "solid": "display-p3:0.42000,0.82000,1.00000,1.00000"
+                "solid": "display-p3:0.55000,0.82000,1.00000,1.00000"
               }
             },
             {
               "appearance": "dark",
               "value": {
-                "solid": "display-p3:0.32000,0.72000,1.00000,1.00000"
+                "solid": "display-p3:0.36000,0.64000,0.94000,1.00000"
               }
             },
             {
               "appearance": "tinted",
               "value": {
-                "solid": "extended-gray:0.62000,1.00000"
+                "solid": "extended-gray:0.66000,1.00000"
               }
             }
           ],
           "glass": true,
-          "image-name": "horizon-glow.svg",
-          "name": "Horizon Arc",
+          "image-name": "glass-bezel.svg",
+          "name": "Crystal Bezel",
           "opacity-specializations": [
             {
-              "value": 0.78
+              "value": 0.34
             },
             {
               "appearance": "dark",
-              "value": 0.84
-            },
-            {
-              "appearance": "tinted",
-              "value": 0.48
-            }
-          ]
-        },
-        {
-          "fill-specializations": [
-            {
-              "value": {
-                "solid": "display-p3:0.78000,0.92000,1.00000,1.00000"
-              }
-            },
-            {
-              "appearance": "dark",
-              "value": {
-                "solid": "display-p3:0.42000,0.74000,1.00000,1.00000"
-              }
-            },
-            {
-              "appearance": "tinted",
-              "value": {
-                "solid": "extended-gray:0.55000,1.00000"
-              }
-            }
-          ],
-          "glass": true,
-          "image-name": "nav-ring.svg",
-          "name": "Compass Halo",
-          "opacity-specializations": [
-            {
-              "value": 0.24
-            },
-            {
-              "appearance": "dark",
-              "value": 0.2
-            },
-            {
-              "appearance": "tinted",
               "value": 0.28
+            },
+            {
+              "appearance": "tinted",
+              "value": 0.38
             }
           ]
         }
       ],
       "lighting": "combined",
-      "name": "Horizon Atmosphere",
-      "shadow": {
-        "kind": "none",
-        "opacity": 0.0
+      "name": "Glass Lens Ring",
+      "refractivity": {
+        "depth": 0.7,
+        "enabled": true,
+        "strength": 0.76
       },
-      "specular": false,
+      "shadow-specializations": [
+        {
+          "value": {
+            "kind": "layer-color",
+            "opacity": 0.45
+          }
+        },
+        {
+          "appearance": "dark",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.55
+          }
+        },
+        {
+          "appearance": "tinted",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.35
+          }
+        }
+      ],
+      "specular": true,
+      "specular-highlight-placement": "inside",
       "translucency": {
         "enabled": true,
-        "value": 0.65
+        "value": 0.74
       }
     },
     {
@@ -232,83 +262,128 @@
           "fill-specializations": [
             {
               "value": {
-                "solid": "display-p3:1.00000,0.74000,0.23000,1.00000"
-              }
-            },
-            {
-              "appearance": "dark",
-              "value": {
-                "solid": "display-p3:1.00000,0.75000,0.26000,1.00000"
-              }
-            },
-            {
-              "appearance": "tinted",
-              "value": {
-                "solid": "extended-gray:0.92000,1.00000"
-              }
-            }
-          ],
-          "glass": false,
-          "image-name": "road-dashes.svg",
-          "name": "Center Dashes"
-        },
-        {
-          "fill-specializations": [
-            {
-              "value": {
-                "solid": "display-p3:0.88000,0.94500,1.00000,1.00000"
-              }
-            },
-            {
-              "appearance": "dark",
-              "value": {
-                "solid": "display-p3:0.64000,0.80000,0.98000,1.00000"
-              }
-            },
-            {
-              "appearance": "tinted",
-              "value": {
-                "solid": "extended-gray:0.70000,1.00000"
-              }
-            }
-          ],
-          "glass": false,
-          "image-name": "road-lanes.svg",
-          "name": "Lane Borders"
-        },
-        {
-          "fill-specializations": [
-            {
-              "value": {
                 "linear-gradient": [
-                  "display-p3:0.05500,0.09500,0.19500,1.00000",
-                  "display-p3:0.02500,0.03800,0.07200,1.00000"
-                ]
+                  "display-p3:0.32000,0.72000,1.00000,1.00000",
+                  "display-p3:0.25000,0.94000,0.82000,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.15,
+                    "y": 0.65
+                  },
+                  "stop": {
+                    "x": 0.88,
+                    "y": 0.35
+                  }
+                }
               }
             },
             {
               "appearance": "dark",
               "value": {
                 "linear-gradient": [
-                  "display-p3:0.03200,0.04800,0.09200,1.00000",
-                  "display-p3:0.01400,0.01800,0.03200,1.00000"
-                ]
+                  "display-p3:0.34000,0.74000,1.00000,1.00000",
+                  "display-p3:0.28000,0.94000,0.82000,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.15,
+                    "y": 0.65
+                  },
+                  "stop": {
+                    "x": 0.88,
+                    "y": 0.35
+                  }
+                }
               }
             },
             {
               "appearance": "tinted",
               "value": {
-                "solid": "extended-gray:0.22000,1.00000"
+                "solid": "extended-gray:0.90000,1.00000"
               }
             }
           ],
           "glass": false,
-          "image-name": "road-horizon.svg",
-          "name": "Asphalt Horizon"
+          "image-name": "gauge-active.svg",
+          "name": "Active Range Arc"
+        },
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "display-p3:1.00000,0.72000,0.22000,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "display-p3:1.00000,0.74000,0.25000,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-gray:0.54000,1.00000"
+              }
+            }
+          ],
+          "glass": false,
+          "image-name": "gauge-reserve.svg",
+          "name": "Reserve Arc"
+        },
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "display-p3:0.86000,0.93000,1.00000,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "display-p3:0.70000,0.84000,0.98000,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-gray:0.72000,1.00000"
+              }
+            }
+          ],
+          "glass": false,
+          "image-name": "gauge-ticks.svg",
+          "name": "Scale Ticks",
+          "opacity": 0.78
+        },
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "display-p3:0.11500,0.18000,0.31000,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "display-p3:0.08500,0.12000,0.19500,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-gray:0.28000,1.00000"
+              }
+            }
+          ],
+          "glass": false,
+          "image-name": "gauge-track.svg",
+          "name": "Gauge Track"
         }
       ],
       "lighting": "combined",
-      "name": "Highway",
+      "name": "Instrument Dial",
       "shadow": {
         "kind": "none",
         "opacity": 0.0
