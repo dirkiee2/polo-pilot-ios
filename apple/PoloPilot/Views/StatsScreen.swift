@@ -6,6 +6,7 @@ import SwiftUI
 struct StatsScreen: View {
     @Environment(TripController.self) private var controller
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Binding var section: LogSection
     @State private var period = StatsPeriod.month
     @State private var offset = 0
     @State private var selected: Date?
@@ -21,6 +22,7 @@ struct StatsScreen: View {
         let stats = Statistics(trips: controller.trips, refuels: controller.refuels, interval: interval, step: period.step, calendar: calendar)
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                LogHeader(section: $section)
                 Picker("Periode", selection: $period) {
                     ForEach(StatsPeriod.allCases, id: \.self) { Text($0.label) }
                 }
@@ -43,7 +45,8 @@ struct StatsScreen: View {
                     Tile(title: "Getankt", value: "\(Dutch.number(stats.liters, decimals: 1)) l", caption: "\(stats.refuelCount) keer")
                 }
             }
-            .padding()
+            .padding(.horizontal)
+            .padding(.bottom)
         }
         .background(Color.night)
         .onChange(of: period) {

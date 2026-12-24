@@ -8,6 +8,7 @@ wanneer het tijd is voor een pauze en hoeveel bereik er naar schatting over is.
 
 ## Indeling
 - **Twee tabbladen:** *Auto* en *Ritten*. Statistiek is een onderdeel van Ritten.
+- **Schakelaar Ritten en Statistiek** scrolt mee met de pagina. Zet niets vast onder een grote titel: die balk verandert van hoogte bij het scrollen, en dan schuift de titel eroverheen.
 - **Lopende rit:** een venster over de app. Het opent na het starten, via een widget of knop en via de kaart bovenaan beide
   tabbladen. Zonder rit sluit het en opent een widget-link gewoon Auto.
 - **Op reis:** een venster vanaf Auto met alles wat je bij een lange reis nodig hebt.

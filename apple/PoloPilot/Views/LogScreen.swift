@@ -26,20 +26,8 @@ struct LogScreen: View {
             Group {
                 switch section {
                 case .trips: tripList
-                case .stats: StatsScreen()
+                case .stats: StatsScreen(section: $section)
                 }
-            }
-            .safeAreaBar(edge: .top) {
-                VStack(spacing: 8) {
-                    ActiveTripCard()
-                    Picker("Onderdeel", selection: $section) {
-                        Text("Ritten").tag(LogSection.trips)
-                        Text("Statistiek").tag(LogSection.stats)
-                    }
-                    .pickerStyle(.segmented)
-                }
-                .padding(.horizontal)
-                .padding(.bottom, 8)
             }
             .navigationTitle("Ritten")
             .navigationDestination(for: LogRoute.self) { route in
@@ -99,6 +87,13 @@ struct LogScreen: View {
             ? filter.apply(to: controller.trips, places: controller.places, now: Date(), calendar: .current)
             : controller.trips
         return List {
+            Section {
+                LogHeader(section: $section)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+            .listSectionSpacing(8)
             reviewRow
             if issueCount > 0 {
                 NavigationLink(value: LogRoute.check) {
@@ -262,6 +257,23 @@ struct LogScreen: View {
             } actions: {
                 Button("Wis filter") { filter = TripFilter() }
             }
+        }
+    }
+}
+
+/// De lopende rit en de schakelaar. Scrolt mee met de pagina: vastgezet onder de grote titel schoof die eroverheen,
+/// want bij het scrollen verandert de titelbalk van hoogte.
+struct LogHeader: View {
+    @Binding var section: LogSection
+
+    var body: some View {
+        VStack(spacing: 8) {
+            ActiveTripCard()
+            Picker("Onderdeel", selection: $section) {
+                Text("Ritten").tag(LogSection.trips)
+                Text("Statistiek").tag(LogSection.stats)
+            }
+            .pickerStyle(.segmented)
         }
     }
 }
