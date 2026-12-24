@@ -88,8 +88,9 @@ Ook melden gebruikers dat CarPlay-automatiseringen sinds iOS 26 soms niet afgaan
 ## Fase 5: echte autodata en CarPlay
 Drie proeven bepalen wat hiervan doorgaat.
 
-- [ ] **Proef A, dataportaal van Volkswagen.** Meld de auto aan op het [EU Data Act-portaal](https://eu-data-act.vwgroup-datahub.com/de/en/eu-data-act.html). Andere gebruikers krijgen daar kilometerstand, tankinhoud in procenten en tijd tot onderhoud. Of deze Polo erbij zit, is onbekend. Download een ZIP en kies die in de app bij Garage, *Autodata (proef)*.
+- [x] **Proef A, dataportaal van Volkswagen.** Meld de auto aan op het [EU Data Act-portaal](https://eu-data-act.vwgroup-datahub.com/de/en/eu-data-act.html). Andere gebruikers krijgen daar kilometerstand, tankinhoud in procenten en tijd tot onderhoud. Download een ZIP en kies die in de app bij Garage, *Autodata (proef)*.
   - [x] De import staat klaar. Herkent de app niets, dan toont hij alleen bestandsnamen en veldnamen om door te geven. Je Volkswagen-wachtwoord komt niet in de app.
+  - [x] Geslaagd met een echt bestand van de Polo: kilometerstand, tankinhoud, inspectie, olie, oliepeil, buitentemperatuur en de ritcijfers van de boordcomputer. Geen bereik, deuren of waarschuwingen in dat bestand.
 - [ ] **Proef B, OBD-stekker.** Alleen als proef A niets oplevert. Test met een gratis app welke waarden de auto geeft, vóór er code komt.
   - Tankinhoud, accuspanning, temperatuur en foutcodes zijn standaardwaarden, maar niet elke auto geeft ze. De kilometerstand is niet zeker.
 - [ ] **Proef C, CarPlay-toestemming.** Vraag bij Apple de categorie *driving task* aan. De uitkomst en doorlooptijd liggen bij Apple. De tekst en stappen staan in [carplay.md](carplay.md).

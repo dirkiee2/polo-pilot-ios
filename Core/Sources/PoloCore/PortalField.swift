@@ -42,17 +42,21 @@ public extension PortalData {
         "maintenance_interval__time_until_inspection": "Inspectie, dagen",
         "maintenance_interval_distance_until_oil_change": "Olie verversen, kilometers",
         "maintenance_interval__time_until_oil_change": "Olie verversen, dagen",
+        "oil_level_actual_level": "Oliepeil",
+        "outside_temperature": "Buitentemperatuur",
+        "current_speed": "Snelheid",
+        "clampstate": "Contact",
         "state_of_charge": "Accuniveau",
         "charging_state": "Laadstatus",
         "plug_state": "Stekker",
         "remaining_charging_time": "Resterende laadtijd",
     ]
 
-    static func knownTitle(_ name: String) -> String? { titles[name] }
+    static func knownTitle(_ name: String) -> String? { titles[name] ?? PortalTrip.title(name) }
 
     /// De Nederlandse naam, of de veldnaam leesbaar gemaakt: `driving_mode_state` wordt "Driving mode state".
     static func title(_ name: String) -> String {
-        if let known = titles[name] { return known }
+        if let known = knownTitle(name) { return known }
         let text = name.split(whereSeparator: { "_. ".contains($0) }).joined(separator: " ")
         return text.isEmpty ? name : text.prefix(1).uppercased() + text.dropFirst()
     }
@@ -63,6 +67,8 @@ public extension PortalData {
 
     /// De volgorde telt: `fuel_consumption` hoort bij verbruik en een olielampje bij de waarschuwingen.
     static func group(_ name: String) -> PortalGroup {
+        if PortalTrip.title(name) != nil { return .driving }
+        if name == "clampstate" { return .status }
         let parts = words(name)
         func has(_ starts: [String]) -> Bool { parts.contains { part in starts.contains { part.hasPrefix($0) } } }
         if has(["warn", "alarm", "fault", "error", "defect"]) { return .warnings }
@@ -82,7 +88,7 @@ public extension PortalData {
         let found = search.isEmpty ? fields : fields.filter { field in
             [title(field.name), field.name, display(field, miles: miles)].contains { $0.localizedStandardContains(search) }
         }
-        let groups = Dictionary(grouping: found) { group($0.name) }
+        let groups = Dictionary(grouping: found) { PortalTrip.isUnused($0) ? .other : group($0.name) }
         return PortalGroup.allCases.compactMap { group in
             groups[group].map { list in
                 (group, list.sorted { (title($0.name).lowercased(), $0.name, $0.id) < (title($1.name).lowercased(), $1.name, $1.id) })
@@ -107,6 +113,14 @@ public extension PortalData {
         case "false": return "Nee"
         default: break
         }
+        if let trip = PortalTrip.display(field, miles: miles) { return trip }
+        if field.name == "clampstate" {
+            switch value.lowercased() {
+            case "clamp_15_on": return "Aan"
+            case "clamp_s_off", "clamp_s_on_clamp_15_off": return "Uit"
+            default: return value
+            }
+        }
         // Voorloopnullen en heel lange getallen zijn eerder codes dan hoeveelheden.
         guard value.range(of: #"^-?(0|[1-9]\d{0,11})(\.\d+)?$"#, options: .regularExpression) != nil, let number = Double(value),
               !words(field.name).contains(where: { ["year", "code", "id", "version"].contains($0) }) else { return value }
@@ -123,6 +137,10 @@ public extension PortalData {
         case "mileage", "mileage.value", "cruising_range_combined", "cruising_range_primary_engine", "cruising_range_secondary_engine":
             return distance.map { "\(text) \($0)" } ?? text
         case "fuel_level_current_level", "state_of_charge": return "\(text)%"
+        case "oil_level_actual_level": return "\(Dutch.number(number))%"
+        // In tienden van een kelvin. Buiten -50 tot 60 graden is het iets anders.
+        case "outside_temperature" where (2231...3331).contains(number): return "\(Dutch.number(number / 10 - 273.15)) °C"
+        case "current_speed": return miles ? text : "\(text) km/u"
         default: return text
         }
     }

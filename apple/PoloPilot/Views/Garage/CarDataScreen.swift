@@ -78,7 +78,8 @@ struct CarDataScreen: View {
         Section {
             row("Kilometerstand", values.odometer.map { "\(Dutch.number(Double($0.value))) km" }, values.odometer?.measuredAt)
             row("Tankinhoud", values.fuelPercent.map { "\($0.value)%" }, values.fuelPercent?.measuredAt)
-            row("Bereik", values.rangeKm.map { "\(Dutch.number(Double($0.value))) km" }, values.rangeKm?.measuredAt)
+            // Niet elke auto levert dit. Zonder waarde schat de app het bereik zelf.
+            if values.rangeKm != nil { row("Bereik", values.rangeKm.map { "\(Dutch.number(Double($0.value))) km" }, values.rangeKm?.measuredAt) }
             serviceRow("Inspectiebeurt", km: values.inspectionKm, days: values.inspectionDays, values: values)
             serviceRow("Olie verversen", km: values.oilKm, days: values.oilDays, values: values)
             upcomingRow(values.upcomingService(calendar: .current))

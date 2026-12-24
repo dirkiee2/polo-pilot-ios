@@ -181,25 +181,28 @@ public struct PortalHighlights: Equatable, Sendable {
             used.append(field)
         }
 
-        // Eerst wat open staat, dan het onderhoud, dan het verbruik.
+        // Eerst wat open staat, dan het onderhoud, de olie en het verbruik.
         let open = sorted.filter { field in
             let words = PortalData.words(field.name)
             return words.contains("open") && words.contains(where: { ["door", "window", "trunk", "hood", "roof", "sunroof"].contains($0) })
                 && ["true", "open"].contains(field.value.lowercased())
         }.map { ($0, PortalData.title($0.name)) }
-        let maintenance = ["maintenance_interval_distance_until_inspection", "maintenance_interval__time_until_inspection",
-                           "maintenance_interval_distance_until_oil_change", "maintenance_interval__time_until_oil_change"]
-            .compactMap { name in sorted.first { $0.name == name } }.map { ($0, PortalData.title($0.name)) }
-        let consumption = sorted.compactMap { field -> (PortalField, String)? in
-            let words = PortalData.words(field.name)
-            guard ["average", "fuel", "consumption"].allSatisfy(words.contains), Double(field.value) != nil else { return nil }
-            let term = words.contains("short") ? ", korte termijn" : words.contains("long") ? ", lange termijn" : ""
-            return (field, "Gemiddeld verbruik" + term)
-        }
-        for (field, title) in (open + maintenance + consumption).prefix(Self.valueLimit) {
+        for (field, title) in open.prefix(Self.valueLimit) {
             values.append(item(field, title))
             used.append(field)
         }
+        func add(_ title: String, _ names: String...) {
+            let found = names.compactMap { name in sorted.first { $0.name == name } }
+            guard !found.isEmpty, values.count < Self.valueLimit else { return }
+            values.append(Item(title: title, value: found.map { PortalData.display($0, miles: miles) }.joined(separator: " · ")))
+            used += found
+        }
+        add("Inspectie", "maintenance_interval_distance_until_inspection", "maintenance_interval__time_until_inspection")
+        add("Olie verversen", "maintenance_interval_distance_until_oil_change", "maintenance_interval__time_until_oil_change")
+        add("Oliepeil", "oil_level_actual_level")
+        add("Verbruik sinds vertrek", "short_term_data_average_fuel_consumption")
+        add("Verbruik sinds tanken", "cycle_data_average_fuel_consumption")
+        add("Verbruik lange termijn", "long_term_data_average_fuel_consumption")
 
         let dates = (used.isEmpty ? fields : used).compactMap(\.measuredAt)
         if let first = dates.min(), let last = dates.max() {

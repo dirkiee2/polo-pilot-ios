@@ -199,6 +199,11 @@ De kaart in de rit tekent een vereenvoudigde lijn (Douglas-Peucker, hier 49 van 
   Met deze Polo is het nog niet geprobeerd.
 - **Velden:** `mileage`, `fuel_level_current_level` en de vier `maintenance_interval`-velden. Daarbij is negatief wat je nog hebt.
 - **Alle velden** met een waarde staan op het scherm, per groep, ook als de app ze niet kent. Een onbekend veld toont zijn eigen naam en geen verzonnen eenheid.
+- **Eenheden:** verbruik komt in tienden (`58` is 5,8 l/100 km), de buitentemperatuur in tienden van een kelvin en rijtijd in minuten.
+  Het verbruik en de temperatuur volgen de [connector van de community](https://github.com/mikrohard/CarConnectivity-connector-vw-eu-data-act);
+  tijd, afstand en snelheid kloppen onderling in een echt bestand. Volkswagen zelf legt de velden niet uit. In mijlen blijft de eenheid weg.
+- **Ritcijfers:** `short_term_data` is *Sinds vertrek*, `cycle_data` *Sinds tanken* en `long_term_data` *Lange termijn*. Nullen van een
+  andere aandrijving staan onder *Overig*.
 - **Overnemen:** kilometerstand, tankinhoud en actieradius meteen na het kiezen, onderhoud pas na een tik. De stand mag niet lager zijn dan de laatst genoteerde en telt daarna mee als meting.
   Tankinhoud en actieradius (`cruising_range_combined`, anders `cruising_range_primary_engine`) gaan samen,
   niet als er daarna al is getankt. Een latere tankbeurt telt erbij; na een volle tank rekent de app vanaf die tank. Van inspectie en olie

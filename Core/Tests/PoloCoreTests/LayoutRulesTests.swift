@@ -174,15 +174,14 @@ private func trip(_ start: Date, km: Double = 10, review: Bool = false) -> Trip 
     @Test func alleenActieveWaarschuwingenEnNuttigeWaarden() {
         let card = PortalHighlights([field("washer_fluid_warning", "true"), field("oil_level_warning", "false"),
                                      field("door_open_status.front_left", "true"), field("window_open_status.front_left", "false"),
-                                     field("long_term.average_fuel_consumption", "5.8"), field("driving_mode_state", "normal"),
+                                     field("long_term_data_average_fuel_consumption", "58"), field("driving_mode_state", "normal"),
                                      field("maintenance_interval_distance_until_inspection", "-11400")], timeZone: zone)
         #expect(card.warnings.map(\.title) == ["Ruitenvloeistof"])
         // Een onbekende waarschuwing houdt de naam van Volkswagen.
         #expect(PortalHighlights.warningTitle("coolant_warning") == "Coolant warning")
         #expect(card.warnings.map(\.value) == ["Ja"])
-        #expect(card.values.map(\.title) == ["Door open status front left", "Inspectie, kilometers", "Gemiddeld verbruik, lange termijn"])
-        // Geen eenheid bij het verbruik: die is niet zeker.
-        #expect(card.values.map(\.value) == ["Ja", "nog 11.400 km", "5,8"])
+        #expect(card.values.map(\.title) == ["Door open status front left", "Inspectie", "Verbruik lange termijn"])
+        #expect(card.values.map(\.value) == ["Ja", "nog 11.400 km", "5,8 l/100 km"])
         #expect(card.measured == "Gemeten op 10 dec 2026")
     }
 

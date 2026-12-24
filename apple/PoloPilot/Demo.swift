@@ -46,7 +46,6 @@ enum Demo {
         let showsVolkswagen = screen == "auto-volkswagen" || screen == "auto-midden"
         if showsVolkswagen {
             car.portalFuelPercent = 62
-            car.portalRangeKm = 480
             car.portalFuelReadAt = now.addingTimeInterval(-7200)
         }
         controller.save(car)
@@ -161,16 +160,19 @@ enum Demo {
     static func portalFields(now: Date) -> [PortalField] {
         let measured = now.addingTimeInterval(-7200)
         return [
-            ("mileage", "48600"), ("mileage.unit", "km"), ("fuel_level_current_level", "62"),
-            ("cruising_range_combined", "480"), ("cruising_range_primary_engine", "480"),
+            // Dezelfde velden als een echte Polo, met verzonnen waarden. Die levert geen bereik, deuren of waarschuwingen.
+            ("mileage", "48600"), ("fuel_level_current_level", "62"), ("fuel_level__accuracy", "1"),
             ("maintenance_interval_distance_until_inspection", "-11400"), ("maintenance_interval__time_until_inspection", "-214"),
-            ("maintenance_interval_distance_until_oil_change", "-1200"), ("maintenance_interval__time_until_oil_change", "-40"),
-            ("short_term.average_fuel_consumption", "5.4"), ("long_term.average_fuel_consumption", "5.8"),
-            ("short_term.average_speed", "64"), ("short_term.distance", "212"), ("driving_mode_state", "normal"),
-            ("oil_level_warning", "false"), ("washer_fluid_warning", "true"), ("tyre_pressure_warning", "false"),
-            ("door_lock_status.front_left", "locked"), ("door_open_status.front_left", "false"), ("window_open_status.front_left", "false"),
-            ("trunk_open_status", "false"), ("parking_brake_state", "true"), ("parking_light_state", "off"),
-            ("outside_temperature", "7.5"), ("report_reason", "ignition_off"),
+            ("maintenance_interval_distance_until_oil_change", "-11400"), ("maintenance_interval__time_until_oil_change", "-214"),
+            ("oil_level_actual_level", "75.0"), ("oil_level_additional_oil_level", "75.0"), ("oil_level_total_max", "1.0"),
+            ("short_term_data_average_fuel_consumption", "52"), ("short_term_data_mileage", "212"),
+            ("short_term_data_start_mileage", "48388"), ("short_term_data_travel_time", "135"), ("short_term_data_average_speed", "94"),
+            ("cycle_data_average_fuel_consumption", "55"), ("cycle_data_mileage", "250"),
+            ("cycle_data_start_mileage", "48350"), ("cycle_data_travel_time", "180"), ("cycle_data_average_speed", "83"),
+            ("long_term_data_average_fuel_consumption", "58"), ("long_term_data_mileage", "1840"),
+            ("long_term_data_start_mileage", "46760"), ("long_term_data_travel_time", "1650"), ("long_term_data_average_speed", "67"),
+            ("long_term_data_average_gas_consumption", "0"), ("long_term_data_zero_emission_distance", "0"),
+            ("outside_temperature", "2806"), ("current_speed", "0"), ("clampstate", "clamp_S_off"),
         ].map { PortalField(name: $0.0, value: $0.1, measuredAt: measured) }
     }
 

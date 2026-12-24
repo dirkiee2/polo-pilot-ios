@@ -6,7 +6,7 @@ Tijdens een rit staan je volgende pauze, de gereden kilometers en je geschatte b
 ## Functies
 De app heeft twee tabbladen.
 
-- **Auto**: je auto (een Polo als hologram, of je eigen uitgeknipte foto), geschat bereik, kilometerstand, APK, volgende beurt, gemiddeld verbruik en je laatste rit. Daaronder alle gegevens: Volkswagen-portaal (proef), voertuig en terugroepacties van de RDW, onderhoud met facturen en meldingen, en tankbeurten.
+- **Auto**: je auto (een Polo als hologram, of je eigen uitgeknipte foto), geschat bereik, kilometerstand, APK, volgende beurt, gemiddeld verbruik en je laatste rit. Daaronder alle gegevens: Volkswagen-portaal, voertuig en terugroepacties van de RDW, onderhoud met facturen en meldingen, en tankbeurten.
 - **Ritten**: route op de kaart met pauzes en tankbeurten, rijtijd, snelheid, kilometerstanden, adressen, privé of zakelijk, zoeken en filteren, in één keer nakijken, tijden aanpassen, samenvoegen, splitsen en 30 dagen terughalen, statistiek, en onder *Delen* het belastingrapport en een CSV.
 - **Lopende rit**: opent na het starten en via de kaart bovenaan beide tabbladen. Kilometers via GPS, ook bij een vergrendeld scherm, met een pauzemelding en een waarschuwing bij weinig bereik.
 - **Op reis** (knop bij Auto): tankprijzen in Oostenrijk (E-Control), Duitsland (Tankerkönig, eigen sleutel), Frankrijk en Italië (open data), of omrijden loont, een reischecklist per land en de instellingen voor pauze, reserve en benzine.
