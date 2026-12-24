@@ -19,26 +19,55 @@ public struct TaxReport: Equatable, Sendable {
         }
     }
 
+    /// Geschatte standen van een rit, alleen waar de echte ontbreekt.
+    public struct Stands: Equatable, Sendable {
+        public var start: Int?
+        public var end: Int?
+    }
+
     public var vehicle: Vehicle
     public var interval: DateInterval
     /// Oudste eerst. Een rit telt mee in de periode waarin hij begon.
     public var trips: [Trip]
     /// Gaten en overlappingen in de kilometerstanden in deze periode.
     public var issues: [OdometerIssue]
+    /// Per rit in deze periode.
+    public var estimates: [UUID: Stands]
 
-    public init(trips all: [Trip], vehicle: Vehicle, interval: DateInterval) {
+    public init(trips all: [Trip], vehicle: Vehicle, interval: DateInterval, refuels: [Refuel] = [], car: Car? = nil,
+                activeSince: Date? = nil) {
         func inside(_ date: Date) -> Bool { interval.start <= date && date < interval.end }
         self.vehicle = vehicle
         self.interval = interval
         trips = all.filter { inside($0.startedAt) }.sorted { $0.startedAt < $1.startedAt }
         // Over alle ritten rekenen: een gat kan beginnen voor de periode.
-        issues = OdometerCheck.issues(trips: all).filter { inside($0.toDate) }.reversed()
+        issues = OdometerCheck.issues(trips: all, refuels: refuels, car: car, activeSince: activeSince)
+            .filter { inside($0.toDate) }.reversed()
+        estimates = Self.estimatedOdometers(trips: all, refuels: refuels, car: car, only: Set(trips.map(\.id)))
+    }
+
+    /// Schat ontbrekende standen: de laatste echte stand daarvóór plus wat er daarna is gereden.
+    /// Zonder eerdere echte stand blijft de stand onbekend.
+    public static func estimatedOdometers(trips: [Trip], refuels: [Refuel] = [], car: Car? = nil,
+                                          only: Set<UUID>? = nil) -> [UUID: Stands] {
+        let readings = CarEstimate.readings(trips: trips, refuels: refuels, car: car).sorted { $0.date < $1.date }
+        func value(at moment: Date) -> Int? {
+            guard let reading = readings.last(where: { $0.date <= moment }) else { return nil }
+            return reading.km + Int(CarEstimate.driven(since: reading.date, until: moment, trips: trips, now: moment).rounded())
+        }
+        var result: [UUID: Stands] = [:]
+        for trip in trips where only?.contains(trip.id) ?? true {
+            let stands = Stands(start: trip.startOdometer == nil ? value(at: trip.startedAt) : nil,
+                                end: trip.endOdometer == nil ? trip.endedAt.flatMap(value) : nil)
+            if stands.start != nil || stands.end != nil { result[trip.id] = stands }
+        }
+        return result
     }
 
     public var businessKm: Double { trips.reduce(0) { $0 + $1.businessKm } }
     public var personalKm: Double { trips.reduce(0) { $0 + $1.personalKm } }
     public var totalKm: Double { trips.reduce(0) { $0 + $1.distanceKm } }
-    public var detourKm: Double { trips.filter { $0.purpose == .business }.reduce(0) { $0 + ($1.privateDetourKm ?? 0) } }
+    public var detourKm: Double { trips.filter { $0.purpose == .business }.reduce(0) { $0 + $1.personalKm } }
     /// Ritten zonder beide kilometerstanden: hun afstand is een schatting of zelf ingevuld.
     public var tripsWithoutOdometer: Int { trips.filter { $0.odometerKm == nil }.count }
 
@@ -74,13 +103,14 @@ public struct TaxReport: Equatable, Sendable {
         "Soort", "Km", "Privé omgereden km", "Afwijkende route", "Doel of notitie",
     ]
 
-    public static func cells(_ trip: Trip, timeZone: TimeZone = .current) -> [String] {
+    /// Een geschatte stand krijgt `±`.
+    public static func cells(_ trip: Trip, stands: Stands? = nil, timeZone: TimeZone = .current) -> [String] {
         let end = trip.endedAt.map { "–" + Dutch.clock($0, timeZone: timeZone) } ?? ""
         return [
             Dutch.format(trip.startedAt, "dd-MM-yyyy", timeZone),
             Dutch.clock(trip.startedAt, timeZone: timeZone) + end,
-            trip.startOdometer.map(String.init) ?? "onbekend",
-            trip.endOdometer.map(String.init) ?? "onbekend",
+            trip.startOdometer.map(String.init) ?? stands?.start.map { "±\($0)" } ?? "onbekend",
+            trip.endOdometer.map(String.init) ?? stands?.end.map { "±\($0)" } ?? "onbekend",
             trip.start.map(TripExport.text) ?? "onbekend",
             trip.end.map(TripExport.text) ?? "onbekend",
             trip.purpose.label,
@@ -108,7 +138,7 @@ public struct TaxReport: Equatable, Sendable {
             Self.header + ["Bron kilometers"],
         ]
         rows += trips.map { trip in
-            var cells = Self.cells(trip, timeZone: timeZone)
+            var cells = Self.cells(trip, stands: estimates[trip.id], timeZone: timeZone)
             // In een rekenblad geen sterretje: de bron staat in een eigen kolom.
             cells[7] = TripExport.plain(trip.distanceKm, 1)
             return cells + [trip.odometerKm != nil ? "kilometerteller" : trip.isManual ? "zelf ingevuld" : trip.hasGap ? "GPS, deels geschat" : "GPS"]

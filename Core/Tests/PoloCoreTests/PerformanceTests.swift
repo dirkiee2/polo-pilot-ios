@@ -55,8 +55,7 @@ import Testing
         measure("beginscherm, één opbouw") {
             // Zelfde aanroepen als `CarScreen`: stand (body en tankmeter), tankmeter, verbruik en de maanden.
             _ = CarEstimate.odometer(trips: trips, refuels: refuels, now: now)
-            let odometer = CarEstimate.odometer(trips: trips, refuels: refuels, now: now)
-            _ = CarEstimate.fuel(refuels: refuels, odometer: odometer, tankLiters: car.tankLiters)
+            _ = CarEstimate.current(car: car, trips: trips, refuels: refuels, now: now)
             _ = FuelLog.consumption(refuels)
             _ = Statistics.recentMonths(trips, count: 6, now: now, calendar: calendar)
             _ = PlaceRules.label(trips.first?.end, in: Self.places)
@@ -65,6 +64,17 @@ import Testing
             _ = WidgetCar(trips: trips, car: car, odometer: CarEstimate.odometer(trips: trips, refuels: refuels, now: now),
                           fuel: nil, now: now, calendar: calendar)
         }
+    }
+
+    @Test func rapport() {
+        var trips = Self.trips
+        // Zo ziet een jaar automatische ritten eruit: bijna nooit een ingevulde stand.
+        for index in trips.indices { (trips[index].startOdometer, trips[index].endOdometer) = (nil, nil) }
+        let refuels = Self.refuels, interval = DateInterval(start: Self.now.addingTimeInterval(-365 * 86_400), end: Self.now)
+        measure("rapport met geschatte standen") {
+            _ = TaxReport(trips: trips, vehicle: TaxReport.Vehicle(brand: "", model: "", plate: ""), interval: interval, refuels: refuels)
+        }
+        measure("sluitcontrole") { _ = OdometerCheck.issues(trips: trips, refuels: refuels) }
     }
 
     @Test func statistiek() {

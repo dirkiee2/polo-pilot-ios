@@ -84,48 +84,129 @@ import Testing
     }
 
     @Test func gemetenMinGereden() throws {
-        let fuel = try #require(CarEstimate.portalFuel(car: car(), trips: [trip(100), trip(50, hoursAgo: 5)], refuels: refuels, now: now))
+        let fuel = try #require(CarEstimate.current(car: car(), trips: [trip(100), trip(50, hoursAgo: 5)], refuels: refuels, now: now))
         #expect(fuel.rangeKm == 300)
-        #expect(abs(fuel.liters - 14) < 0.001)
+        #expect(abs((fuel.liters ?? -1) - 14) < 0.001)
         #expect(fuel.drivenKm == 100)
         #expect(!fuel.isFactory)
     }
 
     @Test func zonderVerbruikNaarVerhouding() throws {
-        let fuel = try #require(CarEstimate.portalFuel(car: car(), trips: [trip(100)], refuels: [], now: now))
+        let fuel = try #require(CarEstimate.current(car: car(), trips: [trip(100)], refuels: [], now: now))
         #expect(fuel.rangeKm == 300)
-        #expect(abs(fuel.liters - 15) < 0.001)
-        let empty = try #require(CarEstimate.portalFuel(car: car(), trips: [trip(900)], refuels: [], now: now))
+        #expect(abs((fuel.liters ?? -1) - 15) < 0.001)
+        let empty = try #require(CarEstimate.current(car: car(), trips: [trip(900)], refuels: [], now: now))
         #expect(empty.rangeKm == 0 && empty.liters == 0)
     }
 
-    @Test func eenWaardeAlleenMetVerbruik() throws {
-        #expect(CarEstimate.portalFuel(car: car(range: nil), trips: [], refuels: [], now: now) == nil)
-        #expect(CarEstimate.portalFuel(car: car(percent: nil), trips: [], refuels: [], now: now) == nil)
-        let percent = try #require(CarEstimate.portalFuel(car: car(range: nil), trips: [], refuels: refuels, now: now))
+    @Test func eenPercentageAlleenMetVerbruik() throws {
+        #expect(CarEstimate.current(car: car(range: nil), trips: [], refuels: [], now: now) == nil)
+        let percent = try #require(CarEstimate.current(car: car(range: nil), trips: [], refuels: refuels, now: now))
         #expect(abs(percent.rangeKm - 20 / 6 * 100) < 0.001)
-        let range = try #require(CarEstimate.portalFuel(car: car(percent: nil), trips: [], refuels: refuels, now: now))
-        #expect(abs(range.liters - 24) < 0.001)
+        let range = try #require(CarEstimate.current(car: car(percent: nil), trips: [], refuels: refuels, now: now))
+        #expect(abs((range.liters ?? -1) - 24) < 0.001)
     }
 
-    @Test func latereTankbeurtLaatDeMetingVervallen() {
+    @Test func bereikVanHetDashboardGeldtOokZonderVerbruik() throws {
+        var own = car(percent: nil)
+        own.fuelFromDashboard = true
+        let fuel = try #require(CarEstimate.current(car: own, trips: [trip(100)], refuels: [], now: now))
+        #expect(fuel.rangeKm == 300 && fuel.source == .dashboard && fuel.drivenKm == 100)
+        #expect(fuel.liters == nil && fuel.level == nil)
+        // Zonder verbruik is niet te zeggen hoeveel kilometer een tankbeurt toevoegt.
+        let later = [Refuel(date: now.addingTimeInterval(-60), liters: 10, isFull: false)]
+        #expect(CarEstimate.current(car: own, trips: [], refuels: later, now: now) == nil)
+        #expect(CarEstimate.litersToFill(fuel: fuel, tankLiters: 40) == 30)
+    }
+
+    @Test func latereHalveTankbeurtTeltBijDeMeting() throws {
         let later = refuels + [Refuel(date: now.addingTimeInterval(-60), liters: 10, isFull: false)]
-        #expect(CarEstimate.portalFuel(car: car(), trips: [], refuels: later, now: now) == nil)
-        #expect(CarEstimate.current(car: car(), trips: [], refuels: later, now: now)?.measuredAt == nil)
+        let fuel = try #require(CarEstimate.current(car: car(), trips: [], refuels: later, now: now))
+        #expect(abs((fuel.liters ?? -1) - 30) < 0.001)
+        #expect(abs(fuel.rangeKm - (400 + 10.0 / 6 * 100)) < 0.001)
+        #expect(fuel.source == .volkswagen)
+        // Nooit meer dan er op dat moment in de tank past.
+        let much = refuels + [Refuel(date: now.addingTimeInterval(-60), liters: 35, isFull: false)]
+        #expect(CarEstimate.current(car: car(), trips: [], refuels: much, now: now)?.liters == 40)
+    }
+
+    @Test func gemisteTankbeurtNaHetIJkpuntIsOnbekend() {
+        let missed = refuels + [Refuel(date: now.addingTimeInterval(-60), liters: 10, isFull: false, missedPrevious: true)]
+        #expect(CarEstimate.current(car: car(), trips: [], refuels: missed, now: now) == nil)
+        var newer = car()
+        newer.portalFuelReadAt = now
+        #expect(CarEstimate.current(car: newer, trips: [], refuels: missed, now: now)?.rangeKm == 400)
     }
 
     @Test func alleenNieuwerDanDeLaatsteVolleTank() {
         #expect(CarEstimate.current(car: car(), trips: [], refuels: refuels, now: now)?.rangeKm == 400)
         var old = car()
         old.portalFuelReadAt = now.addingTimeInterval(-15 * 86_400)
-        #expect(CarEstimate.current(car: old, trips: [], refuels: refuels, now: now)?.measuredAt == nil)
+        #expect(CarEstimate.current(car: old, trips: [], refuels: refuels, now: now)?.source == .fullTank)
     }
 
     @Test func herkomstInTekst() throws {
         let zone = try #require(TimeZone(identifier: "UTC"))
-        var fuel = try #require(CarEstimate.portalFuel(car: car(), trips: [trip(12)], refuels: [], now: now))
+        var fuel = try #require(CarEstimate.current(car: car(), trips: [trip(12)], refuels: [], now: now))
         fuel.measuredAt = ISO8601DateFormatter().date(from: "2026-12-23T14:10:00Z")
-        #expect(fuel.sourceText(timeZone: zone) == "Volkswagen, gemeten 23 dec om 14:10\nmin 12 km gereden, schatting")
+        #expect(fuel.sourceText(timeZone: zone) == "Volkswagen, gemeten 23 dec om 14:10, min 12 km gereden, schatting")
+        fuel.source = .dashboard
+        fuel.drivenKm = 0
+        #expect(fuel.sourceText(timeZone: zone) == "Dashboard, gemeten 23 dec om 14:10")
+        fuel.source = .fullTank
+        #expect(fuel.sourceText(timeZone: zone) == "Sinds je volle tank op 23 dec")
+    }
+
+    /// Een week: volle tank zonder stand, meting, halve tank en weer vol. Het bereik valt nooit weg.
+    @Test func eenWeekLangBlijftHetBereikBekend() throws {
+        var car = Car()
+        car.plate = "PO-LO-26"
+        (car.factoryConsumption, car.factoryPlate) = (5, "POLO26")
+        let day = 86_400.0
+        var refuels = [Refuel(date: now, liters: 30)]
+        var trips: [Trip] = []
+        func fuel(_ days: Double) -> CarEstimate.Fuel? {
+            CarEstimate.current(car: car, trips: trips, refuels: refuels, now: now.addingTimeInterval(days * day))
+        }
+        func drive(_ km: Double, day index: Double) {
+            var trip = Trip(startedAt: now.addingTimeInterval(index * day))
+            trip.endedAt = trip.startedAt.addingTimeInterval(3600)
+            trip.gpsMeters = km * 1000
+            trips.append(trip)
+        }
+
+        #expect(fuel(0)?.rangeKm == 800)
+        #expect(fuel(0)?.isFactory == true)
+        drive(100, day: 1)
+        #expect(fuel(2)?.rangeKm == 700)
+
+        (car.portalFuelPercent, car.portalRangeKm, car.portalFuelReadAt) = (80, 650, now.addingTimeInterval(2 * day))
+        #expect(fuel(2)?.rangeKm == 650)
+        drive(150, day: 3)
+        let driven = try #require(fuel(4))
+        #expect(driven.rangeKm == 500 && driven.drivenKm == 150)
+        // Gemeten min gereden rust niet op de fabrieksopgave.
+        #expect(!driven.isFactory)
+
+        refuels.append(Refuel(date: now.addingTimeInterval(4 * day), liters: 10, isFull: false))
+        #expect(fuel(4)?.rangeKm == 700)
+        #expect(fuel(4)?.isFactory == true)
+        drive(200, day: 5)
+        #expect(fuel(6)?.rangeKm == 500)
+
+        refuels.append(Refuel(date: now.addingTimeInterval(6 * day), liters: 20, odometer: 30_000))
+        #expect(fuel(6)?.rangeKm == 800)
+        #expect(fuel(6)?.source == .fullTank)
+        drive(50, day: 6.5)
+        #expect(fuel(7)?.rangeKm == 750)
+    }
+
+    @Test func volleTankZonderEigenVerbruikRekentNaarDeLaatsteMeting() throws {
+        let full = [Refuel(date: now, liters: 25)]
+        let fuel = try #require(CarEstimate.current(car: car(), trips: [], refuels: full, now: now))
+        #expect(abs(fuel.rangeKm - 800) < 0.001)
+        #expect(!fuel.isFactory)
+        #expect(CarEstimate.current(car: car(percent: nil, range: nil), trips: [], refuels: full, now: now) == nil)
     }
 
     @Test func oudeAutoBlijftLeesbaarEnNieuweVeldenKomenTerug() throws {

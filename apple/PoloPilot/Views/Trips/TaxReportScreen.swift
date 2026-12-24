@@ -53,7 +53,8 @@ struct TaxReportScreen: View {
         let vehicle = TaxReport.Vehicle(brand: car.brand ?? rdw?.brand ?? "", model: car.model ?? rdw?.model ?? "",
                                         plate: LicensePlate.formatted(car.plate), availableFrom: car.availableFrom,
                                         availableUntil: car.availableUntil)
-        return TaxReport(trips: controller.trips, vehicle: vehicle, interval: interval)
+        return TaxReport(trips: controller.trips, vehicle: vehicle, interval: interval, refuels: controller.refuels, car: car,
+                         activeSince: controller.active?.trip.startedAt)
     }
 
     private func change(_ edit: (inout Car) -> Void) {
@@ -143,8 +144,13 @@ struct TaxReportScreen: View {
         } header: {
             Text("\(report.trips.count) ritten")
         } footer: {
-            if report.tripsWithoutOdometer > 0 {
-                Text("Bij \(report.tripsWithoutOdometer) van deze ritten is de afstand niet van de kilometerteller, maar een schatting uit GPS of zelf ingevuld.")
+            VStack(alignment: .leading, spacing: 8) {
+                if report.tripsWithoutOdometer > 0 {
+                    Text("Bij \(report.tripsWithoutOdometer) van deze ritten is de afstand niet van de kilometerteller, maar een schatting uit GPS of zelf ingevuld.")
+                }
+                if !report.estimates.isEmpty {
+                    Text("In het rapport is een stand met ± een schatting volgens GPS, vanaf je laatste echte kilometerstand.")
+                }
             }
         }
     }

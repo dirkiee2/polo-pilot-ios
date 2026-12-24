@@ -125,6 +125,20 @@ Een lange reis komt één keer per jaar voor en staat daarom achter één knop.
 - **Ingevulde gegevens blijven.** Reizen, uitgaven, het handschoenenkastje met documenten en opgeslagen hoogtes blijven
   op de iPhone en in back-ups. Ze zijn niet meer in de app te zien. Ook `parkeren.json` blijft staan.
 
+## Fase 8: ritten en cijfers die kloppen
+Uit een proefweek op papier: een week ritten, tanken en invoeren, met de code ernaast.
+
+- [x] **Ritten die kloppen:** een vergeten rit sluit na 4 uur vanzelf en blokkeert de volgende niet. Een schatting wordt nooit
+  als echte kilometerstand bewaard. Elke rit heeft een geschat bereik, ook na tanken.
+- [x] **Dashboard:** kilometerstand en actieradius los invullen, zonder rit of tankbeurt.
+- [x] **Veilig verbeteren:** tijden aanpassen, verwijderde ritten 30 dagen terughalen, zelf de soort kiezen bij samenvoegen,
+  en geen melding over 500 km door een half getypt getal.
+- [x] **Rustige indeling:** op *Auto* eerst wat er te doen is, dan bereik met herkomst, drie knoppen en de laatste rit.
+  Bij *Ritten* alles in één keer nakijken, deze week, en ritten per dag met tijden.
+- [x] **Weggehaald:** de maandgrafiek op Auto, het label *Verouderd* en de tweede manier om RDW-gegevens op te halen.
+- [ ] **In de auto te proeven:** of de klok bij stilstand doorloopt op een vergrendelde iPhone. Zo niet, dan kan een gewone vergeten
+  rit ten onrechte *Einde niet opgenomen* tonen.
+
 De fasen hierboven beschrijven wat toen is gebouwd, niet wat er nu in de app zit.
 
 ---

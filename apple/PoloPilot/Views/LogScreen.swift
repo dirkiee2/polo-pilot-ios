@@ -55,8 +55,10 @@ struct LogScreen: View {
                 }
             }
         }
+        .onChange(of: controller.refuels) { countIssues() }
+        .onChange(of: controller.car) { countIssues() }
         .onChange(of: controller.trips, initial: true) {
-            issueCount = OdometerCheck.issues(trips: controller.trips).count
+            countIssues()
             // Een rit die is samengevoegd of verwijderd, gaat uit beeld.
             path.removeAll { route in
                 guard case .trip(let id) = route else { return false }
@@ -85,6 +87,11 @@ struct LogScreen: View {
             }
         }
         #endif
+    }
+
+    private func countIssues() {
+        issueCount = OdometerCheck.issues(trips: controller.trips, refuels: controller.refuels, car: controller.car,
+                                          activeSince: controller.active?.trip.startedAt).count
     }
 
     private var tripList: some View {

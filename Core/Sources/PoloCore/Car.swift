@@ -56,6 +56,8 @@ public struct Car: Codable, Equatable, Sendable {
     public var portalFuelPercent: Int?
     public var portalRangeKm: Int?
     public var portalFuelReadAt: Date?
+    /// Tank of actieradius hierboven tikte je zelf over van het dashboard. Anders komt de meting van Volkswagen.
+    public var fuelFromDashboard: Bool?
 
     public init() {}
 
@@ -91,6 +93,7 @@ public struct Car: Codable, Equatable, Sendable {
         portalFuelPercent = try values.decodeIfPresent(Int.self, forKey: .portalFuelPercent)
         portalRangeKm = try values.decodeIfPresent(Int.self, forKey: .portalRangeKm)
         portalFuelReadAt = try values.decodeIfPresent(Date.self, forKey: .portalFuelReadAt)
+        fuelFromDashboard = try values.decodeIfPresent(Bool.self, forKey: .fuelFromDashboard)
     }
 }
 
@@ -98,13 +101,18 @@ public struct Car: Codable, Equatable, Sendable {
 public enum CarEstimate {
     /// De laatst genoteerde stand, zonder wat daarna is gereden.
     public static func lastReading(trips: [Trip], refuels: [Refuel], car: Car? = nil) -> (date: Date, km: Int)? {
+        readings(trips: trips, refuels: refuels, car: car).max { $0.date < $1.date }
+    }
+
+    /// Alle echt genoteerde of gemeten kilometerstanden. Nooit een schatting.
+    static func readings(trips: [Trip], refuels: [Refuel], car: Car?) -> [(date: Date, km: Int)] {
         var readings: [(date: Date, km: Int)] = refuels.compactMap { refuel in refuel.odometer.map { (refuel.date, $0) } }
         if let km = car?.odometerReading, let date = car?.odometerReadAt { readings.append((date, km)) }
         for trip in trips {
             if let start = trip.startOdometer { readings.append((trip.startedAt, start)) }
             if let end = trip.endOdometer, let date = trip.endedAt { readings.append((date, end)) }
         }
-        return readings.max { $0.date < $1.date }
+        return readings
     }
 
     /// De laatst ingevulde stand plus alles wat daarna is gereden.
@@ -115,40 +123,34 @@ public enum CarEstimate {
     }
 
     /// Kilometers die na dit moment zijn gereden. De lopende rit moet al in `trips` staan.
-    static func driven(since date: Date, trips: [Trip], now: Date) -> Double {
+    static func driven(since date: Date, until: Date? = nil, trips: [Trip], now: Date) -> Double {
         trips.reduce(0.0) { sum, trip in
             let end = trip.endedAt ?? now
             guard end > date else { return sum }
             // Valt het moment halverwege een rit, dan telt het deel van de rit daarna, naar verhouding van de tijd.
             let length = end.timeIntervalSince(trip.startedAt)
-            let part = length > 0 ? min(1, end.timeIntervalSince(max(date, trip.startedAt)) / length) : 1
+            let to = until.map { min($0, end) } ?? end
+            let part = length > 0 ? max(0, min(1, to.timeIntervalSince(max(date, trip.startedAt)) / length))
+                : trip.startedAt <= until ?? .distantFuture ? 1 : 0
             return sum + trip.distanceKm * part
         }
     }
 
     public struct Fuel: Equatable, Sendable {
-        public var liters: Double
+        /// Vanaf welk ijkpunt er is gerekend.
+        public enum Source: Equatable, Sendable { case fullTank, volkswagen, dashboard }
+
+        /// Leeg als alleen het bereik bekend is en het verbruik niet.
+        public var liters: Double?
         /// Tussen 0 en 1.
-        public var level: Double
+        public var level: Double?
         public var rangeKm: Double
-        /// Gerekend met de fabrieksopgave, omdat er nog geen eigen verbruik is.
+        /// Het bereik berust op de fabrieksopgave, omdat er nog geen eigen verbruik is.
         public var isFactory = false
-        /// Alleen bij een meting uit het portaal: wanneer, en wat er sindsdien is gereden.
+        /// Het ijkpunt, wanneer dat was en wat er sindsdien is gereden. Leeg bij een zelf ingevulde actieradius onderweg.
+        public var source: Source?
         public var measuredAt: Date?
         public var drivenKm: Double?
-    }
-
-    /// Rekent vanaf de laatste volle tank met kilometerstand, met je eigen gemiddelde verbruik.
-    /// Zonder eigen verbruik uit volle tanken geldt de fabrieksopgave als startschatting.
-    public static func fuel(refuels: [Refuel], odometer: Int?, tankLiters: Double, factory: Double? = nil) -> Fuel? {
-        let sorted = refuels.sorted { $0.date < $1.date }
-        let own = FuelLog.average(FuelLog.consumption(refuels))
-        guard let odometer, tankLiters > 0, let average = own ?? factory, average > 0,
-              let index = sorted.lastIndex(where: { $0.isFull && $0.odometer != nil }), let full = sorted[index].odometer,
-              odometer >= full, !sorted[(index + 1)...].contains(where: \.missedPrevious) else { return nil }
-        let added = sorted[(index + 1)...].reduce(0) { $0 + $1.liters }
-        let liters = min(tankLiters, max(0, tankLiters + added - Double(odometer - full) * average / 100))
-        return Fuel(liters: liters, level: liters / tankLiters, rangeKm: liters / average * 100, isFactory: own == nil)
     }
 
     /// Onderweg: van het bereik op het dashboard terug naar liters. `nil` zolang je verbruik onbekend is.
@@ -156,13 +158,14 @@ public enum CarEstimate {
         let own = FuelLog.average(FuelLog.consumption(refuels))
         guard tankLiters > 0, let average = own ?? factory, average > 0 else { return nil }
         let liters = min(tankLiters, max(0, rangeKm) * average / 100)
-        return Fuel(liters: liters, level: liters / tankLiters, rangeKm: max(0, rangeKm), isFactory: own == nil)
+        // Het bereik zelf komt van het dashboard, dus nooit uit de fabrieksopgave.
+        return Fuel(liters: liters, level: liters / tankLiters, rangeKm: max(0, rangeKm))
     }
 
     /// Wat er nog in de tank past. Is dat onbekend of minder dan 5 liter, dan geldt een gewone tankbeurt van 30 liter.
     public static func litersToFill(fuel: Fuel?, tankLiters: Double) -> Double {
-        guard let fuel, tankLiters - fuel.liters >= 5 else { return 30 }
-        return tankLiters - fuel.liters
+        guard let liters = fuel?.liters, tankLiters - liters >= 5 else { return 30 }
+        return tankLiters - liters
     }
 }
 

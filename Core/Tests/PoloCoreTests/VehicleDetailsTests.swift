@@ -95,14 +95,23 @@ private func details(_ answers: RDW.Answers, previous: VehicleDetails? = nil, at
     }
 
     @Test func fabrieksopgaveIsDeStartschatting() throws {
+        func current(_ refuels: [Refuel], factory: Double?, km: Double) -> CarEstimate.Fuel? {
+            var car = Car()
+            (car.plate, car.factoryPlate, car.factoryConsumption, car.tankLiters) = ("PO-LO-26", "POLO26", factory, 40)
+            var trip = Trip(startedAt: now + 7200)
+            trip.endedAt = now + 9000
+            trip.gpsMeters = km * 1000
+            return CarEstimate.current(car: car, trips: [trip], refuels: refuels, now: now + 10_000)
+        }
         let one = [Refuel(date: now, liters: 30, odometer: 1000)]
-        #expect(CarEstimate.fuel(refuels: one, odometer: 1100, tankLiters: 40) == nil)
-        let estimate = try #require(CarEstimate.fuel(refuels: one, odometer: 1100, tankLiters: 40, factory: 5))
+        #expect(current(one, factory: nil, km: 100) == nil)
+        let estimate = try #require(current(one, factory: 5, km: 100))
         #expect(estimate.isFactory)
-        #expect(abs(estimate.liters - 35) < 0.001)
+        #expect(abs((estimate.liters ?? -1) - 35) < 0.001)
         let two = one + [Refuel(date: now + 3600, liters: 30, odometer: 1500)]
-        #expect(CarEstimate.fuel(refuels: two, odometer: 1600, tankLiters: 40, factory: 5)?.isFactory == false)
-        #expect(CarEstimate.fuel(rangeKm: 200, refuels: [], tankLiters: 40, factory: 5)?.isFactory == true)
+        #expect(current(two, factory: 5, km: 100)?.isFactory == false)
+        // Onderweg komt het bereik van het dashboard, dus niet uit de fabrieksopgave.
+        #expect(CarEstimate.fuel(rangeKm: 200, refuels: [], tankLiters: 40, factory: 5)?.isFactory == false)
     }
 
     @Test func fabrieksopgaveVervaltMetHetKenteken() {

@@ -84,6 +84,8 @@ final class TripController: NSObject {
     private var backgroundSession: CLBackgroundActivitySession?
     private var clock: Task<Void, Never>?
     private var lastSave = Date.distantPast
+    /// De geplande pauzemelding is ingetrokken omdat de auto al een tijd stilstaat.
+    private var isParked = false
     /// Een bestand was niet te lezen, bijvoorbeeld vlak na een herstart van de iPhone. Later opnieuw proberen.
     private var needsReload = false
     private var lastGPSError: Int?
@@ -234,7 +236,10 @@ final class TripController: NSObject {
 
     /// Wat er naar schatting in de tank zit. Tijdens een rit gaat de ingevulde actieradius voor.
     var fuelEstimate: CarEstimate.Fuel? {
-        if let range = active?.rangeKm { return CarEstimate.fuel(rangeKm: range, refuels: refuels, tankLiters: car.tankLiters, factory: car.factory) }
+        if let active, let range = active.rangeKm, !active.rangeIsEstimate {
+            return CarEstimate.fuel(rangeKm: range, refuels: refuels, tankLiters: car.tankLiters,
+                                    factory: car.factory ?? CarEstimate.measuredConsumption(car))
+        }
         return CarEstimate.current(car: car, trips: trips, refuels: refuels, active: active?.trip, now: Date())
     }
 
@@ -248,11 +253,15 @@ final class TripController: NSObject {
     // MARK: - Rit
 
     func start(_ input: TripStart, automatically: Bool = false) {
+        finishIfParked()
         guard active == nil else { return }
         let now = Date()
         var new = ActiveTrip(trip: Trip(purpose: input.purpose, startedAt: now, startOdometer: input.odometer), plan: settings.plan)
         new.trip.needsReview = automatically
-        if let range = input.rangeKm { new.setRange(km: range, at: now) }
+        // Zonder actieradius van het dashboard begint de rit met de schatting van nu, van vóór deze rit.
+        if let range = input.rangeKm ?? fuelEstimate?.rangeKm {
+            new.setRange(km: range, at: now, estimated: input.rangeKm == nil)
+        }
         new.setStop(km: input.stopKm, name: input.stopName, at: now)
         active = new
         logbook.log("rit gestart")
@@ -268,6 +277,7 @@ final class TripController: NSObject {
 
     @discardableResult
     func setBreak(_ paused: Bool) -> Bool {
+        finishIfParked()
         guard active != nil else { return false }
         if paused { active?.pause(at: Date()) } else { active?.resume(at: Date()) }
         logbook.log(paused ? "rit gepauzeerd" : "rit hervat")
@@ -355,7 +365,8 @@ final class TripController: NSObject {
             if let status { display.renew(status, tripID: current.trip.id) }
             return .resumed
         }
-        start(TripStart(odometer: suggestedOdometer), automatically: true)
+        // Geen kilometerstand: een schatting mag nooit als echte stand in de rit komen.
+        start(TripStart(), automatically: true)
         // Weigert iOS de GPS op de achtergrond, dan slaapt de app. Een geplande melding komt dan toch.
         announcer.scheduleGPSWarning(after: 90)
         return .started
@@ -386,9 +397,16 @@ final class TripController: NSObject {
 
     @discardableResult
     private func finishIfParked() -> Bool {
-        guard active?.isFinishDue(at: Date()) == true, let trip = finishAutomatically() else { return false }
+        guard let current = active, current.isFinishDue(at: Date()), let trip = finishAutomatically() else { return false }
         let distance = trip.distanceKm > 0 ? "\(Dutch.number(trip.distanceKm)) km" : "afstand onbekend"
-        announcer.notify("Rit bewaard: \(distance)", "Klopt de soort?", id: "bewaard")
+        let body = if trip.endMissing == true {
+            "De opname stopte tijdens het rijden. Kijk de rit na."
+        } else if current.finishesWhenParked {
+            "Klopt de soort?"
+        } else {
+            "Je was vergeten af te ronden. Kijk de rit na."
+        }
+        announcer.notify("Rit bewaard: \(distance)", body, id: "bewaard")
         return true
     }
 
@@ -731,9 +749,38 @@ final class TripController: NSObject {
         new.portalFuelPercent = measurement.percent
         new.portalRangeKm = measurement.rangeKm
         new.portalFuelReadAt = min(measurement.readAt, Date())
+        new.fuelFromDashboard = nil
         guard saveList({ try store.save(car: new) }) else { return .failed }
         car = new
+        if active?.rangeIsEstimate == true { estimateRange() }
         return .adopted
+    }
+
+    // MARK: - Van het dashboard
+
+    /// Zelf overgetikte standen van nu. Een van beide mag ontbreken.
+    @discardableResult
+    func saveDashboard(odometer: Int?, rangeKm: Int?) -> Bool {
+        finishIfParked()
+        let now = Date()
+        var new = car
+        if let odometer {
+            new.odometerReading = odometer
+            new.odometerReadAt = now
+        }
+        if let rangeKm {
+            new.portalRangeKm = rangeKm
+            new.portalFuelPercent = nil
+            new.portalFuelReadAt = now
+            new.fuelFromDashboard = true
+        }
+        guard saveList({ try store.save(car: new) }) else { return false }
+        car = new
+        if let rangeKm, active != nil {
+            active?.setRange(km: Double(rangeKm), at: now)
+            changed(force: true)
+        }
+        return true
     }
 
     /// Vervangt alleen wat bekend is: de kilometers, de datum of allebei.
@@ -749,21 +796,41 @@ final class TripController: NSObject {
     // MARK: - Tanken
 
     /// Voegt een tankbeurt toe of werkt hem bij. Een nieuwe actieradius geldt meteen voor de lopende rit.
+    /// Zonder actieradius schat de app het bereik van die rit opnieuw.
     @discardableResult
     func save(_ refuel: Refuel, rangeKm: Double? = nil) -> Bool {
+        let isNew = !refuels.contains { $0.id == refuel.id }
         let updated = (refuels.filter { $0.id != refuel.id } + [refuel]).sorted { $0.date > $1.date }
         guard save(refuels: updated) else { return false }
         refuels = updated
         if let rangeKm, active != nil {
             active?.setRange(km: rangeKm, at: Date())
             changed(force: true)
+        } else if let current = active, current.rangeIsEstimate || isNew && refuel.date >= current.trip.startedAt {
+            // Het bewerken van een oude bon mag een zelf ingevulde actieradius niet vervangen.
+            estimateRange()
         }
         return true
     }
 
+    private func estimateRange() {
+        guard let current = active else { return }
+        let now = Date()
+        if let fuel = CarEstimate.current(car: car, trips: trips, refuels: refuels, active: current.trip, now: now) {
+            active?.setRange(km: fuel.rangeKm, at: now, estimated: true)
+        } else if current.rangeIsEstimate {
+            active?.clearRange()
+        } else {
+            return
+        }
+        changed(force: true)
+    }
+
     func delete(_ refuel: Refuel) {
         let updated = refuels.filter { $0.id != refuel.id }
-        if save(refuels: updated) { refuels = updated }
+        guard save(refuels: updated) else { return }
+        refuels = updated
+        if active?.rangeIsEstimate == true { estimateRange() }
     }
 
     func refuels(during trip: Trip) -> [Refuel] {
@@ -822,7 +889,7 @@ final class TripController: NSObject {
         purgeDeleted()
         if let active {
             // Een GPS-sessie die op de achtergrond begon, kan door iOS beperkt zijn. In beeld start hij opnieuw.
-            if active.idleSeconds(at: Date()) < ActiveTrip.abandonSeconds {
+            if active.stillSeconds(at: Date()) < ActiveTrip.abandonSeconds {
                 if isTracking { endTracking() }
                 beginTracking()
             }
@@ -859,7 +926,7 @@ final class TripController: NSObject {
     /// Met Altijd start iOS een afgesloten app weer na een grotere verplaatsing. Alleen tijdens een rit,
     /// of zonder rit als *Herken ritten zonder CarPlay* aan staat.
     private func watchForRestart() {
-        let needed = active.map { $0.idleSeconds(at: Date()) < ActiveTrip.abandonSeconds } ?? settings.detectsDrives
+        let needed = active.map { $0.stillSeconds(at: Date()) < ActiveTrip.abandonSeconds } ?? settings.detectsDrives
         if authorization == .authorizedAlways, needed {
             manager.startMonitoringSignificantLocationChanges()
         } else {
@@ -914,16 +981,14 @@ final class TripController: NSObject {
     }
 
     private func tick() {
-        // Eerst: na 4 uur zonder controle moet de rit alsnog afgerond worden, niet alleen gepauzeerd.
+        // Eerst: na uren stilstand moet de rit afgerond worden, niet alleen gepauzeerd.
         guard !finishIfParked(), let current = active else { return }
         let now = Date()
-        if current.idleSeconds(at: now) >= ActiveTrip.abandonSeconds {
-            // Vergeten af te ronden: spaar de accu en bewaar het moment waarop de auto stilstond.
+        if current.stillSeconds(at: now) >= ActiveTrip.abandonSeconds {
+            // Alleen als het bewaren niet lukte: spaar dan in elk geval de accu.
             if isTracking {
-                if current.pausedAt == nil { active?.pause(at: current.arrival(at: now)) }
                 endTracking()
                 watchForRestart()
-                changed(force: true)
             }
             return
         }
@@ -990,7 +1055,12 @@ final class TripController: NSObject {
     private func changed(force: Bool) {
         guard let active, let status else { return }
         display.show(status, tripID: active.trip.id, force: force)
-        if force { announcer.scheduleBreak(at: active.pausedAt == nil ? active.breakDueAt : nil) }
+        // Wie al een kwartier stilstaat, krijgt geen geplande aansporing. Rijdt hij weer, dan komt die terug.
+        let parked = active.idleSeconds(at: Date()) >= ActiveTrip.autoBreakSeconds
+        if force || parked != isParked {
+            isParked = parked
+            announcer.scheduleBreak(at: active.pausedAt == nil && !parked ? active.breakDueAt : nil)
+        }
         if force || Date().timeIntervalSince(lastSave) >= 15 { saveActive() }
     }
 

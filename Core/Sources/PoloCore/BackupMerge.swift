@@ -109,6 +109,7 @@ extension Car {
             result.portalFuelPercent = backup.portalFuelPercent
             result.portalRangeKm = backup.portalRangeKm
             result.portalFuelReadAt = backup.portalFuelReadAt
+            result.fuelFromDashboard = backup.fuelFromDashboard
         }
         return result
     }

@@ -10,7 +10,6 @@ struct StartSheet: View {
     @State private var purpose = TripPurpose.personal
     @State private var range = ""
     @State private var odometer = ""
-    @State private var suggestion = ""
 
     var body: some View {
         NavigationStack {
@@ -19,7 +18,7 @@ struct StartSheet: View {
                     NumberField(title: "Actieradius", text: $range, unit: "km")
                     NumberField(title: "Kilometerstand", text: $odometer, unit: "km", whole: true)
                 } footer: {
-                    Text(!suggestion.isEmpty && odometer == suggestion ? "Schatting. Controleer met je dashboard." : "Mag je leeg laten.")
+                    Text(hint)
                 }
                 Section {
                     Picker("Soort rit", selection: $purpose) {
@@ -35,13 +34,14 @@ struct StartSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Annuleer", role: .cancel) { dismiss() } }
             }
-            .onAppear {
-                guard odometer.isEmpty, let estimate = controller.suggestedOdometer else { return }
-                suggestion = String(estimate)
-                odometer = suggestion
-            }
         }
         .presentationDetents([.medium])
+    }
+
+    /// De schatting staat alleen als hulp onder de velden. Bewaard wordt alleen wat je typt.
+    private var hint: String {
+        guard odometer.isEmpty, let estimate = controller.suggestedOdometer else { return "Mag je leeg laten." }
+        return "Schatting: \(Dutch.number(Double(estimate))) km. Kijk op je dashboard. Mag je leeg laten."
     }
 
     private var input: TripStart? { TripStart(purpose: purpose, odometer: odometer, range: range) }

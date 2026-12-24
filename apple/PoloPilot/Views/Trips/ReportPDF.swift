@@ -55,9 +55,9 @@ enum ReportPDF {
         if !report.incompleteTrips.isEmpty { warnings.append("Ritten met ontbrekende gegevens: \(report.incompleteTrips.count).") }
         if !report.issues.isEmpty { warnings.append("Kilometerstanden die niet aansluiten: \(report.issues.count), zie het einde.") }
         if !warnings.isEmpty { result.append(.text(text("Let op. " + warnings.joined(separator: " "), size: 9, bold: true))) }
-        result.append(.text(text("* Niet van de kilometerteller: een schatting uit GPS of zelf ingevuld. Gemaakt met Polo Pilot. Je blijft zelf verantwoordelijk voor de juistheid.", size: 8)))
+        result.append(.text(text("* Niet van de kilometerteller: een schatting uit GPS of zelf ingevuld. ± Een stand met dit teken is een schatting volgens GPS, vanaf de laatste echte kilometerstand. Gemaakt met Polo Pilot. Je blijft zelf verantwoordelijk voor de juistheid.", size: 8)))
         result.append(row(TaxReport.header, isHeader: true))
-        result += report.trips.map { row(TaxReport.cells($0)) }
+        result += report.trips.map { row(TaxReport.cells($0, stands: report.estimates[$0.id])) }
         result.append(.text(text(totals, size: 10, bold: true)))
         if !report.issues.isEmpty {
             result.append(.text(text("Kilometerstanden die niet aansluiten", size: 11, bold: true)))

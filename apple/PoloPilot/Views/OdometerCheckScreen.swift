@@ -27,8 +27,15 @@ struct OdometerCheckScreen: View {
         .nightBackground()
         .navigationTitle("Sluitcontrole")
         .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: controller.trips, initial: true) { issues = OdometerCheck.issues(trips: controller.trips) }
+        .onChange(of: controller.trips, initial: true) { check() }
+        .onChange(of: controller.refuels) { check() }
+        .onChange(of: controller.car) { check() }
         .sheet(item: $proposal) { AddTripSheet($0) }
+    }
+
+    private func check() {
+        issues = OdometerCheck.issues(trips: controller.trips, refuels: controller.refuels, car: controller.car,
+                                      activeSince: controller.active?.trip.startedAt)
     }
 
     @ViewBuilder
@@ -37,7 +44,8 @@ struct OdometerCheckScreen: View {
             NavigationLink("Bekijk de rit", value: LogRoute.trip(issue.fromTripID))
         } else {
             NavigationLink("Bekijk de rit ervoor", value: LogRoute.trip(issue.fromTripID))
-            NavigationLink("Bekijk de rit erna", value: LogRoute.trip(issue.toTripID))
+            // Na de laatste rit kan alleen een tankbeurt of meting komen.
+            if issue.toTripID != issue.fromTripID { NavigationLink("Bekijk de rit erna", value: LogRoute.trip(issue.toTripID)) }
         }
     }
 

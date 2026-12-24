@@ -62,6 +62,8 @@ public struct Trip: Codable, Identifiable, Equatable, Sendable {
     public var deviatingRoute: String?
     /// Kilometers die privé zijn omgereden tijdens een zakelijke rit.
     public var privateDetourKm: Double?
+    /// `true`: de opname stopte tijdens het rijden. Waar en wanneer de rit eindigde, is onbekend.
+    public var endMissing: Bool?
 
     public init(id: UUID = UUID(), purpose: TripPurpose = .personal, startedAt: Date, startOdometer: Int? = nil) {
         self.id = id
@@ -98,6 +100,7 @@ public struct Trip: Codable, Identifiable, Equatable, Sendable {
         needsReview = try values.decodeIfPresent(Bool.self, forKey: .needsReview) ?? false
         deviatingRoute = try values.decodeIfPresent(String.self, forKey: .deviatingRoute)
         privateDetourKm = try values.decodeIfPresent(Double.self, forKey: .privateDetourKm)
+        endMissing = try values.decodeIfPresent(Bool.self, forKey: .endMissing)
     }
 
     public var odometerKm: Int? {

@@ -52,3 +52,47 @@ private func trip(_ hour: Double, _ start: Int?, _ end: Int?, km: Double = 0) ->
         #expect(Set(issues.map(\.id)).count == 2)
     }
 }
+
+@Suite struct SluitcontroleMetAndereStanden {
+    private func meter(_ hour: Double, _ km: Int) -> Refuel { Refuel(date: t + hour * 3600, liters: 20, odometer: km) }
+
+    @Test func gatTussenTankbeurtenMetAlleenRittenZonderStand() throws {
+        let trips = [trip(0, nil, nil, km: 50), trip(3, nil, nil, km: 50)]
+        let refuels = [meter(1, 1000), meter(5, 1100)]
+        let issue = try #require(OdometerCheck.issues(trips: trips, refuels: refuels).first)
+        #expect(issue.kind == .gap(km: 50))
+        let filled = try #require(OdometerCheck.fill(issue))
+        #expect(filled.startOdometer == 1050 && filled.endOdometer == 1100)
+        #expect(OdometerCheck.issues(trips: trips + [filled], refuels: refuels).isEmpty)
+    }
+
+    @Test func gatNaEindstandTotMeting() throws {
+        let trips = [trip(0, 100, 150), trip(1, nil, nil, km: 20)]
+        var car = Car()
+        (car.odometerReading, car.odometerReadAt) = (200, t + 10 * 3600)
+        let issue = try #require(OdometerCheck.issues(trips: trips, car: car).first)
+        #expect(issue.kind == .gap(km: 30))
+        let filled = try #require(OdometerCheck.fill(issue))
+        #expect(OdometerCheck.issues(trips: trips + [filled], car: car).isEmpty)
+        // Een stand van tijdens de lopende rit hoort niet bij de bewaarde ritten.
+        #expect(OdometerCheck.issues(trips: trips, car: car, activeSince: t + 9 * 3600).isEmpty)
+    }
+
+    @Test func ritMetAlleenEenEindstand() throws {
+        let trips = [trip(0, 100, 150), trip(2, nil, 220, km: 40)]
+        let issue = try #require(OdometerCheck.issues(trips: trips).first)
+        #expect(issue.kind == .gap(km: 30))
+        let filled = try #require(OdometerCheck.fill(issue))
+        #expect(filled.startOdometer == 150 && filled.endOdometer == 180)
+        #expect(OdometerCheck.issues(trips: trips + [filled]).isEmpty)
+    }
+
+    @Test func standDieKloptOfNietKanIsGeenProbleem() {
+        let trips = [trip(0, 100, 150), trip(5, 150, 170)]
+        // Passend, lager dan de vorige, hoger dan de volgende rit, van voor de eerste rit en van tijdens een rit.
+        for refuel in [meter(2, 150), meter(2, 90), meter(2, 9000), meter(-5, 10), meter(5.2, 165)] {
+            #expect(OdometerCheck.issues(trips: trips, refuels: [refuel]).isEmpty)
+        }
+        #expect(OdometerCheck.issues(trips: [], refuels: [meter(0, 10), meter(1, 900)]).isEmpty)
+    }
+}

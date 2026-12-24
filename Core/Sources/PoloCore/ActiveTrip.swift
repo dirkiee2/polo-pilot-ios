@@ -73,6 +73,10 @@ public struct ActiveTrip: Codable, Equatable, Sendable {
     static let rollOutSeconds: TimeInterval = 3 * 60
     static let routeInterval: TimeInterval = 4
     static let reminderInterval: TimeInterval = 30 * 60
+    /// 8 m/s is zo'n 30 km/u. Zo hard parkeert niemand.
+    static let drivingSpeed = 8.0
+    /// Liep de opname zo lang door na het laatste punt, dan is de stilstand gezien.
+    static let witnessSeconds: TimeInterval = 2 * 60
 
     public var trip: Trip
     public private(set) var plan: TripPlan
@@ -92,6 +96,10 @@ public struct ActiveTrip: Codable, Equatable, Sendable {
     private var lastRouteTime: Date?
     /// Optioneel, zodat een rit uit build 3 en 4 leesbaar blijft.
     private var parkedFinish: Bool?
+    /// Het bereik komt van de app en niet van het dashboard. Optioneel, net als hierboven.
+    private var estimatedRange: Bool?
+    /// Tot wanneer de opname na het laatste punt aantoonbaar doorliep, zonder onderbreking. Leeg: alleen tot dat punt.
+    private var aliveUntil: Date?
 
     public init(trip: Trip, plan: TripPlan) {
         self.trip = trip
@@ -101,11 +109,23 @@ public struct ActiveTrip: Codable, Equatable, Sendable {
 
     // MARK: - Invoer
 
-    public mutating func setRange(km: Double, at now: Date) {
+    public mutating func setRange(km: Double, at now: Date, estimated: Bool = false) {
         range = Reading(km: km, atMeters: trip.gpsMeters, time: now)
+        estimatedRange = estimated ? true : nil
         // Het scherm toont een te laag bereik direct bij het invullen. Een extra melding is dan dubbel.
-        lowRangeReported = km <= plan.reserveKm
+        // Een schatting heeft niemand zelf gezien, dus die waarschuwt wel.
+        if !estimated { lowRangeReported = km <= plan.reserveKm } else {
+            // Nul betekent eerder een vergeten tankbeurt dan een lege tank. Dat is geen melding waard.
+            lowRangeReported = km <= 0 || lowRangeReported && km <= plan.reserveKm
+        }
     }
+
+    public mutating func clearRange() {
+        range = nil
+        estimatedRange = nil
+    }
+
+    public var rangeIsEstimate: Bool { range != nil && estimatedRange == true }
 
     public mutating func setStop(km: Double?, name: String?, at now: Date) {
         stop = km.map { Reading(km: $0, atMeters: trip.gpsMeters, time: now) }
@@ -141,9 +161,15 @@ public struct ActiveTrip: Codable, Equatable, Sendable {
         parkedFinish = nil
     }
 
+    /// Klaar na 4 uur zonder beweging, en na *Auto verlaten* al na 30 minuten.
     public func isFinishDue(at now: Date) -> Bool {
-        guard finishesWhenParked, let pausedAt else { return false }
-        return now.timeIntervalSince(max(pausedAt, anchor?.time ?? pausedAt)) >= Self.finishSeconds
+        let still = stillSeconds(at: now)
+        return still >= Self.abandonSeconds || finishesWhenParked && pausedAt != nil && still >= Self.finishSeconds
+    }
+
+    /// Tijd zonder beweging. Anders dan `idleSeconds` telt dit ook als er nooit een GPS-meting was.
+    public func stillSeconds(at now: Date) -> TimeInterval {
+        max(0, now.timeIntervalSince([pausedAt, anchor?.time].compactMap { $0 }.reduce(legStartedAt, max)))
     }
 
     public mutating func resume(at now: Date) {
@@ -153,6 +179,7 @@ public struct ActiveTrip: Codable, Equatable, Sendable {
         trip.breaks.append(Break(start: start, end: end))
         pausedAt = nil
         anchor?.time = end
+        aliveUntil = nil
         startLeg(at: end)
     }
 
@@ -160,7 +187,11 @@ public struct ActiveTrip: Codable, Equatable, Sendable {
     public func finished(at now: Date) -> Trip {
         var result = trip
         result.endedAt = arrival(at: now)
-        if result.end == nil, let anchor {
+        if arrivalIsUnknown(at: now) {
+            // Het laatste punt was onderweg, niet de aankomst.
+            result.endMissing = true
+            result.hasGap = true
+        } else if result.end == nil, let anchor {
             result.end = Place(latitude: anchor.latitude, longitude: anchor.longitude)
         }
         return result
@@ -170,7 +201,17 @@ public struct ActiveTrip: Codable, Equatable, Sendable {
         // Na *Auto verlaten* kan de auto nog even naar de parkeerplek zijn gerold.
         if let pausedAt { return finishesWhenParked ? max(pausedAt, anchor?.time ?? pausedAt) : pausedAt }
         if let anchor, now.timeIntervalSince(anchor.time) >= 10 * 60 { return max(anchor.time, trip.startedAt) }
+        // Zonder enige meting en uren later is alleen het begin van dit stuk bekend.
+        if anchor == nil, stillSeconds(at: now) >= Self.abandonSeconds { return legStartedAt }
         return max(now, trip.startedAt)
+    }
+
+    /// De opname stopte tijdens het rijden (app gesloten, telefoon leeg), of er is urenlang niets opgenomen.
+    private func arrivalIsUnknown(at now: Date) -> Bool {
+        guard pausedAt == nil else { return false }
+        guard let anchor else { return stillSeconds(at: now) >= Self.abandonSeconds }
+        let witnessed = aliveUntil.map { $0.timeIntervalSince(anchor.time) >= Self.witnessSeconds } ?? false
+        return !witnessed && now.timeIntervalSince(anchor.time) >= 10 * 60 && (anchor.speed ?? 0) >= Self.drivingSpeed
     }
 
     // MARK: - GPS
@@ -180,8 +221,10 @@ public struct ActiveTrip: Codable, Equatable, Sendable {
         for sample in samples.sorted(by: { $0.time < $1.time }) {
             guard sample.isUsable, sample.time >= trip.startedAt.addingTimeInterval(-5),
                   sample.time <= now.addingTimeInterval(5) else { continue }
+            // Was de rit al klaar om af te ronden, dan hoort deze beweging er niet meer bij.
+            if isFinishDue(at: sample.time) { break }
             guard let last = anchor else {
-                anchor = sample
+                move(to: sample)
                 record(sample)
                 if trip.start == nil { trip.start = Place(latitude: sample.latitude, longitude: sample.longitude) }
                 continue
@@ -196,25 +239,29 @@ public struct ActiveTrip: Codable, Equatable, Sendable {
                 if sample.time.timeIntervalSince(pausedAt) < Self.rollOutSeconds {
                     guard distance >= max(20, sample.accuracy), (sample.speed ?? 0) >= 2, distance / elapsed <= 70 else { continue }
                     trip.gpsMeters += distance
-                    anchor = sample
+                    move(to: sample)
                     record(sample)
                     continue
                 }
-                // Was de rit al klaar om af te ronden, dan hoort deze beweging er niet meer bij.
-                if isFinishDue(at: sample.time) { break }
                 // Alleen echt wegrijden hervat de rit. Een wandelingetje of GPS-ruis niet.
                 guard (sample.speed ?? 0) >= 5, distance >= 300, distance / elapsed <= 70 else { continue }
                 resume(at: sample.time)
                 events.append(.automaticResume)
                 trip.gpsMeters += distance
-                anchor = sample
+                move(to: sample)
                 record(sample, afterGap: isGap)
                 continue
             }
 
             // Ruis bij stilstand telt niet mee. Het ankerpunt blijft staan, dus langzaam rijden gaat niet verloren.
             guard distance >= max(20, sample.accuracy), (sample.speed ?? .infinity) >= 2,
-                  distance / elapsed <= 70 else { continue }
+                  distance / elapsed <= 70 else {
+                // Een stilstaande meting vlak bij het laatste punt: de auto staat en de opname loopt.
+                if let speed = sample.speed, speed < 2, distance < 200 {
+                    aliveUntil = max(sample.time, last.time.addingTimeInterval(Self.witnessSeconds))
+                }
+                continue
+            }
 
             if elapsed >= Self.autoBreakSeconds, distance < 1000 {
                 trip.breaks.append(Break(start: last.time, end: sample.time, automatic: true))
@@ -224,7 +271,7 @@ public struct ActiveTrip: Codable, Equatable, Sendable {
                 trip.hasGap = true
             }
             trip.gpsMeters += distance
-            anchor = sample
+            move(to: sample)
             record(sample, afterGap: isGap)
             parkedReported = false
         }
@@ -244,6 +291,11 @@ public struct ActiveTrip: Codable, Equatable, Sendable {
         lastRouteTime = nil
     }
 
+    private mutating func move(to sample: GeoSample) {
+        anchor = sample
+        aliveUntil = nil
+    }
+
     /// Een punt per vier seconden is op de kaart vloeiend en houdt een dag rijden onder een halve megabyte.
     private mutating func record(_ sample: GeoSample, afterGap: Bool = false) {
         if !afterGap, let lastRouteTime, sample.time.timeIntervalSince(lastRouteTime) < Self.routeInterval { return }
@@ -259,6 +311,11 @@ public struct ActiveTrip: Codable, Equatable, Sendable {
 
     /// Controleert de tijdgebonden meldingen. Mag zo vaak als nodig worden aangeroepen.
     public mutating func check(at now: Date) -> [TripEvent] {
+        // Alleen een ononderbroken klok telt. Na een herstart blijft het gat zichtbaar.
+        if let anchor {
+            let seen = max(aliveUntil ?? anchor.time, anchor.time)
+            if now > seen, now.timeIntervalSince(seen) <= 90 { aliveUntil = now }
+        }
         if isFinishDue(at: now) { return [.finishDue] }
         var events: [TripEvent] = []
         if idleSeconds(at: now) >= Self.parkedReminderSeconds, !parkedReported {

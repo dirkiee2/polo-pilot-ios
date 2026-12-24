@@ -125,7 +125,9 @@ private struct ActiveTripView: View {
                     Tile(title: "Rijtijd", value: Dutch.duration(active.trip.drivingSeconds(at: active.pausedAt ?? now)),
                          caption: "Vertrek \(Dutch.clock(active.trip.startedAt))")
                     if let range = status.rangeText {
-                        Tile(title: "Bereik", value: range, caption: active.range.map { "Schatting sinds \(Dutch.clock($0.time))" } ?? "Schatting")
+                        // Zonder invoer van het dashboard is er geen moment om te noemen.
+                        Tile(title: "Bereik", value: range,
+                             caption: active.rangeIsEstimate ? "Schatting" : active.range.map { "Schatting sinds \(Dutch.clock($0.time))" } ?? "Schatting")
                     }
                     if let stop = status.stopKm {
                         Tile(title: status.stopName ?? "Volgende stop", value: "\(stop) km", caption: marginText)
@@ -323,9 +325,10 @@ private struct FinishSheet: View {
             Form {
                 Section {
                     NumberField(title: "Kilometerstand", text: $odometer, unit: "km", whole: true)
-                    // Een schatting komt alleen na een tik in het veld, nooit vanzelf.
+                    // Een schatting is alleen een hulp. Bewaard wordt alleen wat je typt.
                     if odometer.isEmpty, let estimate = usableEstimate {
-                        Button("Gebruik schatting: \(Dutch.number(Double(estimate))) km") { odometer = String(estimate) }
+                        Text("Schatting: \(Dutch.number(Double(estimate))) km. Kijk op je dashboard.")
+                            .font(.subheadline).foregroundStyle(Color.muted)
                     }
                     if odometerIsLow {
                         NumberField(title: "Stand bij vertrek", text: $departure, unit: "km", whole: true)
@@ -340,7 +343,7 @@ private struct FinishSheet: View {
                          : "Alles mag leeg blijven en is later aan te passen. Volgens GPS reed je \(Dutch.number(active.trip.gpsMeters / 1000)) km.")
                 }
                 Section {
-                    LabeledContent("Aankomst", value: Dutch.clock(active.arrival(at: Date())))
+                    LabeledContent("Aankomst", value: arrivalText)
                 }
                 Section {
                     Button("Rit weggooien", role: .destructive) { confirmsDiscard = true }
@@ -372,6 +375,12 @@ private struct FinishSheet: View {
                 }
             }
         }
+    }
+
+    private var arrivalText: String {
+        let arrival = active.arrival(at: Date())
+        let time = Dutch.clock(arrival)
+        return Calendar.current.isDateInToday(arrival) ? time : "\(Dutch.day(arrival)), \(time)"
     }
 
     private var usableEstimate: Int? {

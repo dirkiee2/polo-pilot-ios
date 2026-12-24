@@ -157,6 +157,8 @@ private func drive(_ active: inout ActiveTrip, from km: Double, to end: Double, 
     @Test func vergetenAfTeRondenGebruiktHetMomentVanStilstaan() {
         var a = trip()
         let (_, end) = drive(&a, from: 0, to: 60, start: 0)
+        // De app blijft lopen, dus de klok ziet de auto stilstaan.
+        for tick in stride(from: 20.0, through: 300, by: 20) { _ = a.check(at: t0 + end + tick) }
         #expect(a.check(at: t0 + end + 2699).isEmpty)
         #expect(a.check(at: t0 + end + 2700) == [.stillParked])
         #expect(a.check(at: t0 + end + 5000).isEmpty)
@@ -316,5 +318,95 @@ private func drive(_ active: inout ActiveTrip, from km: Double, to end: Double, 
     @Test func hooguitEensPerTweeUur() {
         #expect(!suggests(at(0, 990), last: t0, now: 1000, arrival: nil))
         #expect(suggests(at(0, 7190), last: t0, now: 7200, arrival: nil))
+    }
+}
+
+@Suite struct VergetenRit {
+    /// Rijdt een uur en staat dan stil, terwijl de klok van de app blijft lopen.
+    private func parkedAndAlive() -> (trip: ActiveTrip, end: Double) {
+        var a = trip()
+        let (_, end) = drive(&a, from: 0, to: 60, start: 0)
+        for tick in stride(from: 20.0, through: 600, by: 20) { _ = a.check(at: t0 + end + tick) }
+        return (a, end)
+    }
+
+    @Test func naVierUurStilstandIsElkeRitKlaar() {
+        let (parked, end) = parkedAndAlive()
+        var a = parked
+        #expect(!a.isFinishDue(at: t0 + end + 14_399))
+        #expect(a.check(at: t0 + end + 14_400) == [.finishDue])
+        let result = a.finished(at: t0 + end + 90_000)
+        #expect(result.endedAt == t0 + end)
+        #expect(result.end != nil && result.endMissing == nil && !result.hasGap)
+    }
+
+    @Test func ookMetEenEigenPauze() {
+        var a = trip()
+        a.pause(at: t0 + 3600)
+        #expect(!a.isFinishDue(at: t0 + 3600 + 14_399))
+        #expect(a.isFinishDue(at: t0 + 3600 + 14_400))
+        #expect(a.finished(at: t0 + 100_000).endedAt == t0 + 3600)
+    }
+
+    @Test func gestoptTijdensHetRijdenIsDeAankomstOnbekend() {
+        var a = trip()
+        let (_, end) = drive(&a, from: 0, to: 60, start: 0)
+        // Na een herstart loopt de klok weer, maar het gat blijft.
+        _ = a.check(at: t0 + end + 3600)
+        _ = a.check(at: t0 + end + 3620)
+        let result = a.finished(at: t0 + end + 20_000)
+        #expect(result.endMissing == true && result.hasGap)
+        #expect(result.endedAt == t0 + end)
+        #expect(result.end == nil)
+        #expect(abs(result.gpsMeters - 60_000) < 5)
+    }
+
+    @Test func stilstaandeMetingBewijstDeAankomst() {
+        var a = trip()
+        let (_, end) = drive(&a, from: 0, to: 60, start: 0)
+        _ = a.receive([at(60.01, end + 30, speed: 0)], now: t0 + end + 30)
+        #expect(a.finished(at: t0 + end + 20_000).endMissing == nil)
+    }
+
+    @Test func naEenGatWeerStilstaanElders() {
+        var a = trip()
+        let (_, end) = drive(&a, from: 0, to: 60, start: 0)
+        _ = a.receive([at(90, end + 3600, speed: 0)], now: t0 + end + 3600)
+        #expect(a.finished(at: t0 + end + 20_000).endMissing == true)
+    }
+
+    @Test func rijdenNaVierUurHoortNietMeerBijDeRit() {
+        let (parked, end) = parkedAndAlive()
+        var a = parked
+        #expect(a.receive([at(90, end + 20_000)], now: t0 + end + 20_000) == [.finishDue])
+        #expect(abs(a.trip.gpsMeters - 60_000) < 5)
+    }
+
+    @Test func zonderEnigeMetingIsAlleenHetBeginBekend() {
+        let a = trip()
+        #expect(a.isFinishDue(at: t0 + 14_400))
+        let result = a.finished(at: t0 + 90_000)
+        #expect(result.endedAt == t0 && result.endMissing == true)
+        #expect(a.finished(at: t0 + 600).endedAt == t0 + 600)
+    }
+
+    @Test func geschatBereikWaarschuwtEnOverleeftOpslaan() throws {
+        var a = trip()
+        a.setRange(km: 40, at: t0, estimated: true)
+        let copy = try JSONDecoder().decode(ActiveTrip.self, from: JSONEncoder().encode(a))
+        #expect(copy.rangeIsEstimate)
+        #expect(a.check(at: t0 + 10) == [.lowRange(km: 40)])
+        a.setRange(km: 300, at: t0 + 20)
+        #expect(!a.rangeIsEstimate)
+    }
+
+    @Test func geschatBereikVanNulGeeftGeenMelding() {
+        var a = trip()
+        // Waarschijnlijk is een tankbeurt niet genoteerd.
+        a.setRange(km: 0, at: t0, estimated: true)
+        #expect(a.check(at: t0 + 10) == [])
+        a.setRange(km: 300, at: t0 + 20, estimated: true)
+        a.setRange(km: 40, at: t0 + 30, estimated: true)
+        #expect(a.check(at: t0 + 40) == [.lowRange(km: 40)])
     }
 }

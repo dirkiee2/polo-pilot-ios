@@ -41,19 +41,24 @@ private let hour: TimeInterval = 3600
 
     @Test func bereikUitEigenVerbruik() throws {
         let refuels = [Refuel(date: t0, liters: 35, odometer: 1000), Refuel(date: t0 + hour, liters: 30, odometer: 1500)]
-        let fuel = try #require(CarEstimate.fuel(refuels: refuels, odometer: 1700, tankLiters: 40))
-        #expect(abs(fuel.liters - 28) < 0.001)
-        #expect(abs(fuel.level - 0.7) < 0.001)
+        var car = Car()
+        car.tankLiters = 40
+        func current(_ refuels: [Refuel], km: Double) -> CarEstimate.Fuel? {
+            CarEstimate.current(car: car, trips: [trip(2, hours: 1, km: km)], refuels: refuels, now: t0 + 10 * hour)
+        }
+        let fuel = try #require(current(refuels, km: 200))
+        #expect(abs((fuel.liters ?? -1) - 28) < 0.001)
+        #expect(abs((fuel.level ?? -1) - 0.7) < 0.001)
         #expect(abs(fuel.rangeKm - 466.67) < 0.01)
-        #expect(CarEstimate.fuel(refuels: refuels, odometer: 9000, tankLiters: 40)?.rangeKm == 0)
-        #expect(CarEstimate.fuel(refuels: [refuels[0]], odometer: 1700, tankLiters: 40) == nil)
+        #expect(current(refuels, km: 7500)?.rangeKm == 0)
+        #expect(current([refuels[0]], km: 200) == nil)
     }
 
     @Test func onderwegVolgtDeMeterHetBereik() throws {
         let refuels = [Refuel(date: t0, liters: 35, odometer: 1000), Refuel(date: t0 + hour, liters: 30, odometer: 1500)]
         let fuel = try #require(CarEstimate.fuel(rangeKm: 200, refuels: refuels, tankLiters: 40))
-        #expect(abs(fuel.liters - 12) < 0.001)
-        #expect(abs(fuel.level - 0.3) < 0.001)
+        #expect(abs((fuel.liters ?? -1) - 12) < 0.001)
+        #expect(abs((fuel.level ?? -1) - 0.3) < 0.001)
         #expect(CarEstimate.fuel(rangeKm: -5, refuels: refuels, tankLiters: 40)?.level == 0)
         #expect(CarEstimate.fuel(rangeKm: 200, refuels: [], tankLiters: 40) == nil)
     }

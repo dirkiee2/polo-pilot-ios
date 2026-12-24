@@ -87,3 +87,32 @@ private func business(_ days: Double, from: Int?, to: Int?) -> Trip {
         #expect(parts.first.privateDetourKm == 4 && parts.second.privateDetourKm == nil)
     }
 }
+
+@Suite struct GeschatteStanden {
+    private func ride(_ days: Double, km: Double, start: Int? = nil, end: Int? = nil) -> Trip {
+        var trip = business(days, from: start, to: end)
+        trip.gpsMeters = km * 1000
+        return trip
+    }
+
+    @Test func lopenVerderVanafDeLaatsteEchteStand() {
+        let before = ride(0, km: 10), real = ride(1, km: 50, start: 1000, end: 1050), one = ride(2, km: 20.4)
+        let two = ride(3, km: 30.4), measured = ride(5, km: 10)
+        let refuel = Refuel(date: t + 4 * 86_400, liters: 20, odometer: 1200)
+        let estimates = TaxReport.estimatedOdometers(trips: [before, real, one, two, measured], refuels: [refuel])
+        // Voor de eerste echte stand blijft het onbekend.
+        #expect(estimates[before.id] == nil && estimates[real.id] == nil)
+        #expect(estimates[one.id] == TaxReport.Stands(start: 1050, end: 1070))
+        #expect(estimates[two.id] == TaxReport.Stands(start: 1070, end: 1101))
+        #expect(estimates[measured.id] == TaxReport.Stands(start: 1200, end: 1210))
+        #expect(TaxReport.estimatedOdometers(trips: [one, two]).isEmpty)
+    }
+
+    @Test func staanMetPlusMinInHetRapport() {
+        let real = ride(0, km: 50, start: 1000, end: 1050), loose = ride(1, km: 20)
+        let report = TaxReport(trips: [real, loose], vehicle: vehicle, interval: DateInterval(start: t - 86_400, end: t + 30 * 86_400))
+        #expect(TaxReport.cells(loose, stands: report.estimates[loose.id], timeZone: zone)[2...3] == ["±1050", "±1070"])
+        #expect(report.csv(timeZone: zone).contains("±1050;±1070"))
+        #expect(TaxReport.missingFields(loose) == ["beginstand", "eindstand"])
+    }
+}

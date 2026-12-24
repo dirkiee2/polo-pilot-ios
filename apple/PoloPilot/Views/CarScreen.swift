@@ -370,12 +370,12 @@ private struct FuelGauge: View {
                     CountingNumber(value: max(0, range)).font(.system(size: 44, weight: .bold, design: .rounded))
                     Text("km bereik").font(.title3.weight(.medium)).foregroundStyle(Color.muted)
                     Spacer()
-                    if let fuel { Text("\(Dutch.number(fuel.liters)) l").font(.title3.weight(.medium)).monospacedDigit() }
+                    if let liters = fuel?.liters { Text("\(Dutch.number(liters)) l").font(.title3.weight(.medium)).monospacedDigit() }
                 }
             } else {
                 Text("Bereik nog onbekend").font(.title3.bold())
-                Text(hasFactory ? "Noteer een volle tank met kilometerstand. Dan schat de app je bereik."
-                     : "Noteer twee keer een volle tank met kilometerstand. Dan schat de app je bereik uit je eigen verbruik.")
+                Text(hasFactory ? "Noteer een volle tank, of tik op Kilometerstand en vul je actieradius in."
+                     : "Tik op Kilometerstand en vul je actieradius in. Na twee volle tanks met kilometerstand schat de app hem zelf.")
                     .font(.subheadline).foregroundStyle(Color.muted)
             }
             if let source = fuel?.sourceText() {
@@ -386,16 +386,16 @@ private struct FuelGauge: View {
             if fuel?.isFactory == true {
                 Text("Schatting volgens fabrieksopgave").font(.subheadline).foregroundStyle(Color.muted)
             }
-            if let fuel {
+            if let current = fuel?.level {
                 GeometryReader { frame in
                     Capsule().fill(Color.primary.opacity(0.14))
-                    Capsule().fill(LinearGradient(colors: fuel.level < 0.15 ? [.warning, .warning] : [Color.pilot, Color(red: 0.35, green: 0.90, blue: 0.80)],
+                    Capsule().fill(LinearGradient(colors: current < 0.15 ? [.warning, .warning] : [Color.pilot, Color(red: 0.35, green: 0.90, blue: 0.80)],
                                                   startPoint: .leading, endPoint: .trailing))
                         .frame(width: max(10, frame.size.width * level))
                 }
                 .frame(height: 10)
-                .onAppear { update(fuel.level) }
-                .onChange(of: fuel.level) { _, new in update(new) }
+                .onAppear { update(current) }
+                .onChange(of: current) { _, new in update(new) }
                 .accessibilityHidden(true)
             }
         }

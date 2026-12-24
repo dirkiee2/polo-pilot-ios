@@ -507,7 +507,8 @@ extension RitTests {
 
         _ = try await StartTripIntent().perform()
         #expect(controller.active?.trip.needsReview == true)
-        #expect(controller.active?.trip.startOdometer == 48_000)
+        // Een schatting komt nooit als echte stand in de rit.
+        #expect(controller.active?.trip.startOdometer == nil)
         #expect(controller.settings.lastStartShortcut != nil)
         let id = controller.active?.trip.id
 
