@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Waar je in het tabblad Ritten heen kunt.
 enum LogRoute: Hashable {
-    case trip(UUID), check, review, report
+    case trip(UUID), check, review, report, deleted, automation
 }
 
 enum LogSection: Hashable { case trips, stats }
@@ -11,6 +11,8 @@ enum LogSection: Hashable { case trips, stats }
 struct LogScreen: View {
     @Environment(TripController.self) private var controller
     @Binding var section: LogSection
+    /// Vanaf het tabblad Auto gevraagd om deze rit te openen.
+    @Binding var requestedTrip: UUID?
     @State private var tripToDelete: Trip?
     @State private var path: [LogRoute] = []
     @State private var showsAdd = false
@@ -45,6 +47,8 @@ struct LogScreen: View {
                 case .check: OdometerCheckScreen()
                 case .review: ReviewScreen()
                 case .report: TaxReportScreen()
+                case .deleted: DeletedTripsScreen()
+                case .automation: AutomationGuide()
                 case .trip(let id):
                     // Na splitsen verandert de eindtijd. Dan beginnen de invoervelden en de kaart opnieuw.
                     if let trip = controller.trips.first(where: { $0.id == id }) { TripDetail(trip: trip).id(trip.endedAt) }
@@ -59,6 +63,12 @@ struct LogScreen: View {
                 return !controller.trips.contains { $0.id == id }
             }
         }
+        .onChange(of: requestedTrip, initial: true) {
+            guard let id = requestedTrip else { return }
+            requestedTrip = nil
+            section = .trips
+            path = [.trip(id)]
+        }
         #if DEBUG
         .onAppear {
             switch Demo.screen {
@@ -66,6 +76,7 @@ struct LogScreen: View {
             case "toevoegen": showsAdd = true
             case "sluitcontrole": path = [.check]
             case "nakijken": path = [.review]
+            case "verwijderd": path = [.deleted]
             case "zoeken":
                 filter.query = "utrecht"
                 filter.purpose = .business
@@ -89,33 +100,35 @@ struct LogScreen: View {
                         .font(.subheadline).foregroundStyle(Color.warning)
                 }
             }
-            if !filter.isActive, !controller.trips.isEmpty {
-                Section {
-                    NavigationLink(value: LogRoute.report) { Label("Belastingrapport", systemImage: "doc.text") }
-                }
+            if filter.isActive {
+                filterTotals(shown)
+                if shown.isEmpty { noMatches }
+            } else if !controller.trips.isEmpty {
+                summary
+            } else {
+                empty
             }
-            if !controller.trips.isEmpty { totals(shown) }
-            if filter.isActive, shown.isEmpty { noMatches }
-            ForEach(months(shown), id: \.start) { month in
+            ForEach(TripSection.make(shown, now: Date(), calendar: .current)) { group in
                 Section {
-                    ForEach(month.trips) { trip in
-                        NavigationLink(value: LogRoute.trip(trip.id)) { TripRow(trip: trip) }
-                            .swipeActions {
-                                Button("Verwijder", systemImage: "trash") { tripToDelete = trip }.tint(.red)
-                            }
+                    ForEach(group.trips) { trip in
+                        NavigationLink(value: LogRoute.trip(trip.id)) {
+                            TripRow(trip: trip, showsDay: group.kind != .today && group.kind != .yesterday)
+                        }
+                        .swipeActions {
+                            Button("Verwijder", systemImage: "trash") { tripToDelete = trip }.tint(.red)
+                        }
+                    }
+                    if group.trips.isEmpty {
+                        Text("De ritten van deze maand staan hierboven.").font(.subheadline).foregroundStyle(Color.muted)
                     }
                 } header: {
-                    HStack {
-                        Text(month.start.formatted(Date.FormatStyle(locale: Locale(identifier: "nl_NL")).month(.wide).year()))
-                        Spacer()
-                        Text("\(Dutch.number(month.trips.reduce(0) { $0 + $1.distanceKm })) km").monospacedDigit()
-                    }
+                    header(group)
                 }
             }
-        }
-        .overlay {
-            if controller.trips.isEmpty {
-                ContentUnavailableView("Nog geen ritten", systemImage: "road.lanes", description: Text("Een afgeronde rit staat hier vanzelf."))
+            if !controller.deletedTrips.isEmpty {
+                Section {
+                    NavigationLink(value: LogRoute.deleted) { Label("Onlangs verwijderd", systemImage: "trash") }
+                }
             }
         }
         .nightBackground()
@@ -132,8 +145,12 @@ struct LogScreen: View {
             }
             if !controller.trips.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
-                    ShareLink(item: CSVFile(name: "Ritten Polo Pilot", text: TripExport.csv(controller.trips)), preview: SharePreview("Ritten Polo Pilot")) {
-                        Label("Exporteer als CSV", systemImage: "square.and.arrow.up")
+                    // Ook met een filter aan bereikbaar. De CSV geeft altijd alle ritten.
+                    Menu("Delen", systemImage: "square.and.arrow.up") {
+                        Button("Belastingrapport", systemImage: "doc.text") { path.append(.report) }
+                        ShareLink(item: CSVFile(name: "Ritten Polo Pilot", text: TripExport.csv(controller.trips)), preview: SharePreview("Ritten Polo Pilot")) {
+                            Label("Alle ritten als CSV", systemImage: "tablecells")
+                        }
                     }
                 }
             }
@@ -144,7 +161,7 @@ struct LogScreen: View {
             Button("Verwijder", role: .destructive) { controller.delete(trip) }
             Button("Annuleer", role: .cancel) {}
         } message: { trip in
-            Text("De rit van \(Dutch.day(trip.startedAt)) verdwijnt uit je registratie.")
+            Text("De rit van \(Dutch.day(trip.startedAt)) verdwijnt uit je registratie. Je kunt hem 30 dagen terughalen.")
         }
     }
 
@@ -158,23 +175,70 @@ struct LogScreen: View {
         }
     }
 
-    /// Zonder filter de totalen van dit jaar, met filter van precies wat in de lijst staat.
-    private func totals(_ shown: [Trip]) -> some View {
-        let calendar = Calendar.current, year = calendar.component(.year, from: Date())
-        let counted = filter.isActive ? shown : shown.filter { calendar.component(.year, from: $0.startedAt) == year }
+    /// Deze week, en wat er privé over is of anders de stand van dit jaar.
+    private var summary: some View {
+        let calendar = Calendar.current, now = Date()
+        let week = Statistics(trips: controller.trips, refuels: [], interval: StatsPeriod.week.interval(now: now, calendar: calendar),
+                              step: .day, calendar: calendar)
+        let year = Statistics(trips: controller.trips, refuels: [], interval: StatsPeriod.year.interval(now: now, calendar: calendar),
+                              step: .month, calendar: calendar)
         return Section {
-            LabeledContent("Zakelijk", value: "\(Dutch.number(counted.reduce(0) { $0 + $1.businessKm })) km")
-            if !filter.isActive, let use = controller.personalUse {
-                PersonalLimitRow(use: use)
+            LabeledContent("Deze week", value: "\(Dutch.number(week.km)) km")
+            if let use = controller.personalUse {
+                LabeledContent("Privé") {
+                    Label(use.status == .late ? use.leftText : "\(use.leftText) van \(Dutch.number(use.limitKm)) km",
+                          systemImage: use.status == .good ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(use.status == .good ? Color.muted : use.status == .soon ? Color.warning : Color.late)
+                }
+                .accessibilityElement(children: .combine)
             } else {
-                LabeledContent("Privé", value: "\(Dutch.number(counted.reduce(0) { $0 + $1.personalKm })) km")
+                LabeledContent("Dit jaar", value: "Zakelijk \(Dutch.number(year.businessKm)) km · Privé \(Dutch.number(year.personalKm)) km")
             }
-            if filter.isActive {
-                Button("Wis filter") { filter = TripFilter() }
-            }
-        } header: {
-            Text(filter.isActive ? "Volgens je filter: \(shown.count) van \(controller.trips.count) ritten" : "Dit jaar")
         }
+    }
+
+    /// Met een filter aan volgen de totalen precies wat in de lijst staat.
+    private func filterTotals(_ shown: [Trip]) -> some View {
+        Section {
+            LabeledContent("Zakelijk", value: "\(Dutch.number(shown.reduce(0) { $0 + $1.businessKm })) km")
+            LabeledContent("Privé", value: "\(Dutch.number(shown.reduce(0) { $0 + $1.personalKm })) km")
+            Button("Wis filter") { filter = TripFilter() }
+        } header: {
+            Text("Volgens je filter: \(shown.count) van \(controller.trips.count) ritten")
+        }
+    }
+
+    private func header(_ group: TripSection) -> some View {
+        let title = switch group.kind {
+        case .today: "Vandaag"
+        case .yesterday: "Gisteren"
+        case .month(let start): start.formatted(Date.FormatStyle(locale: Locale(identifier: "nl_NL")).month(.wide).year())
+        }
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text(title)
+                Spacer()
+                Text("\(Dutch.number(group.km)) km").monospacedDigit()
+            }
+            if let note = group.note { Text(note).font(.caption) }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Belooft alleen dat het vanzelf gaat als de opdracht al eens heeft gedraaid.
+    private var empty: some View {
+        Section {
+            ContentUnavailableView {
+                Label("Nog geen ritten", systemImage: "road.lanes")
+            } description: {
+                Text(controller.settings.lastStartShortcut == nil
+                     ? "Tik op Start rit bij Auto, of voeg een rit toe met het plusje. Wil je dat ritten vanzelf starten? Stel dat eerst in."
+                     : "Een afgeronde rit staat hier. Met CarPlay start je rit vanzelf.")
+            } actions: {
+                Button("Ritten vanzelf") { path = [.automation] }
+            }
+        }
+        .listRowBackground(Color.clear)
     }
 
     private var noMatches: some View {
@@ -187,34 +251,6 @@ struct LogScreen: View {
                 Button("Wis filter") { filter = TripFilter() }
             }
         }
-    }
-
-    private func months(_ trips: [Trip]) -> [(start: Date, trips: [Trip])] {
-        let calendar = Calendar.current
-        return Dictionary(grouping: trips) { calendar.dateInterval(of: .month, for: $0.startedAt)?.start ?? $0.startedAt }
-            .map { (start: $0.key, trips: $0.value.sorted { $0.startedAt > $1.startedAt }) }
-            .sorted { $0.start > $1.start }
-    }
-}
-
-/// Privé met een auto van de zaak: hoeveel van de grens, in cijfers, een balkje en woorden.
-private struct PersonalLimitRow: View {
-    let use: PersonalUse
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            LabeledContent("Privé", value: use.text)
-            ProgressView(value: min(max(use.wholeKm, 0), use.limitKm), total: max(1, use.limitKm))
-                .tint(use.status == .good ? Color.good : use.status == .soon ? Color.warning : Color.late)
-                .accessibilityHidden(true)
-            StatusLabel(status: use.status, text: use.statusText)
-            if use.needsReview > 0 {
-                Text(use.needsReview == 1 ? "1 rit is nog niet nagekeken en telt mee zoals hij nu staat."
-                     : "\(use.needsReview) ritten zijn nog niet nagekeken en tellen mee zoals ze nu staan.")
-                    .font(.caption).foregroundStyle(Color.muted)
-            }
-        }
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -231,11 +267,13 @@ struct CSVFile: Transferable {
 struct TripRow: View {
     @Environment(TripController.self) private var controller
     let trip: Trip
+    /// Onder Vandaag en Gisteren staat de dag al in het kopje.
+    let showsDay: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(Dutch.day(trip.startedAt)).font(.headline)
+                Text(when).font(.headline).monospacedDigit()
                 Spacer()
                 Text("\(Dutch.number(trip.distanceKm)) km").font(.headline).monospacedDigit()
             }
@@ -247,8 +285,16 @@ struct TripRow: View {
                     Label("Nakijken", systemImage: "questionmark.circle.fill").font(.caption.weight(.semibold)).foregroundStyle(Color.warning)
                 }
             }
+            if trip.endMissing == true {
+                Label("Einde niet opgenomen", systemImage: "exclamationmark.circle.fill").font(.caption.weight(.semibold)).foregroundStyle(Color.warning)
+            }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private var when: String {
+        let times = Dutch.times(trip.startedAt, trip.endedAt)
+        return showsDay ? "\(Dutch.shortDay(trip.startedAt, now: trip.startedAt, calendar: .current)) · \(times)" : times
     }
 
     private func name(_ place: Place?) -> String? { PlaceRules.label(place, in: controller.places) }

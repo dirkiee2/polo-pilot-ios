@@ -97,7 +97,7 @@ private let t0 = Date(timeIntervalSince1970: 1_798_264_800) // 26 december 2026,
         let lines = TripExport.csv([t], timeZone: utc).components(separatedBy: "\r\n")
         #expect(lines.count == 3)
         #expect(lines[0].hasPrefix("\u{FEFF}Datum;"))
-        #expect(lines[1] == "2026-12-26;06:00;08:00;48000;49100;\"Dorpsstraat 1; Utrecht\";47.5000, 12.1000;Zakelijk;1100,0;kilometerteller;120;0;;;\"'=1+1 \"\"x\"\"\"")
+        #expect(lines[1] == "2026-12-26;06:00;08:00;48000;49100;\"Dorpsstraat 1; Utrecht\";47.5000, 12.1000;Zakelijk;1100,0;kilometerteller;120;0;;;\"'=1+1 \"\"x\"\"\";")
     }
 }
 

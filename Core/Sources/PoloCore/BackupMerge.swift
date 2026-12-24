@@ -56,7 +56,7 @@ public extension Backup {
 
         return Restore(trips: (trips + addedTrips).sorted { $0.startedAt > $1.startedAt },
                        refuels: (refuels + addedRefuels).sorted { $0.date > $1.date },
-                       car: car == Car() ? self.car ?? car : car,
+                       car: self.car.map { car.filled(from: $0) } ?? car,
                        places: places + addedPlaces,
                        journeys: journeys + addedJourneys,
                        routes: addedRoutes,
@@ -65,5 +65,51 @@ public extension Backup {
                        newPlaces: addedPlaces.count,
                        newJourneys: addedJourneys.count,
                        alreadyPresent: presentTrips + covered.count + presentRefuels)
+    }
+}
+
+extension Car {
+    /// Vult elk veld dat nog de beginwaarde heeft aan uit de back-up. Wat je zelf invulde, blijft.
+    /// Zet elk nieuw veld van `Car` ook hier.
+    func filled(from backup: Car) -> Car {
+        // Een back-up van een andere auto vult deze niet aan.
+        let own = LicensePlate.normalized(plate), other = LicensePlate.normalized(backup.plate)
+        guard own.isEmpty || other.isEmpty || own == other else { return self }
+        let empty = Car()
+        var result = self
+        func fill<Value: Equatable>(_ path: WritableKeyPath<Car, Value>) {
+            if result[keyPath: path] == empty[keyPath: path] { result[keyPath: path] = backup[keyPath: path] }
+        }
+        fill(\.name)
+        fill(\.plate)
+        fill(\.tankLiters)
+        fill(\.inspectionDue)
+        fill(\.hasRecall)
+        fill(\.serviceKm)
+        fill(\.serviceDate)
+        fill(\.brand)
+        fill(\.model)
+        fill(\.availableFrom)
+        fill(\.availableUntil)
+        fill(\.kmRate)
+        fill(\.isCompanyCar)
+        fill(\.tracksPersonalLimit)
+        fill(\.hasFuelCard)
+        // Het verbruik hoort bij het kenteken waarvoor het is opgehaald.
+        if factoryConsumption == nil {
+            result.factoryConsumption = backup.factoryConsumption
+            result.factoryPlate = backup.factoryPlate
+        }
+        // Een meting hoort bij zijn moment: als groep overnemen, de nieuwste wint.
+        if (backup.odometerReadAt ?? .distantPast) > (odometerReadAt ?? .distantPast) {
+            result.odometerReading = backup.odometerReading
+            result.odometerReadAt = backup.odometerReadAt
+        }
+        if (backup.portalFuelReadAt ?? .distantPast) > (portalFuelReadAt ?? .distantPast) {
+            result.portalFuelPercent = backup.portalFuelPercent
+            result.portalRangeKm = backup.portalRangeKm
+            result.portalFuelReadAt = backup.portalFuelReadAt
+        }
+        return result
     }
 }

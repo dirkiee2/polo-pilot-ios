@@ -38,7 +38,7 @@ start_app() {
 if [ "$TASK" = schermen ]; then
   # Het eerste beeld van een verse simulator duurt soms minuten, net als bij de rit hieronder.
   LIMIT=600
-  for screen in auto-leeg auto auto-volkswagen auto-onder auto-rijdt startvenster rit waarschuwing pauze ritten ritten-rijdt kaart toevoegen splitsen sluitcontrole zoeken rapport statistiek tankbeurten getankt opreis opreis-kaart checklist instellingen plekken nakijken instelhulp onderhoud voertuig terugroepactie auto-licht ritten-licht autodata leaseauto rapport-lease widgets; do
+  for screen in auto-leeg auto-instellen auto auto-volkswagen auto-midden auto-onder auto-rijdt dashboard startvenster rit waarschuwing pauze ritten ritten-rijdt kaart toevoegen splitsen sluitcontrole zoeken rapport statistiek tankbeurten getankt opreis opreis-kaart checklist instellingen plekken nakijken instelhulp onderhoud voertuig terugroepactie auto-licht ritten-licht autodata leaseauto rapport-lease widgets verwijderd; do
     xcrun simctl terminate "$DEVICE" "$ID" 2>/dev/null || true
     PID=$(start_app "$screen")
     wait_for_screen "$OUT/$screen.png" "$LIMIT" "$PID"

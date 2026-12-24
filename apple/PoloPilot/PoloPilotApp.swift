@@ -68,7 +68,7 @@ enum AppTab: Hashable { case car, log, stats }
 
 /// De vensters van het beginscherm en van buitenaf. Samen in één toestand, zodat er nooit twee tegelijk willen openen.
 enum RootSheet: Identifiable {
-    case trip, refuel, start, travel, settings
+    case trip, refuel, start, travel, settings, dashboard
     var id: Self { self }
 }
 
@@ -77,12 +77,14 @@ struct RootView: View {
     @State private var tab = AppTab.initial == .stats ? .log : AppTab.initial
     @State private var logSection: LogSection = AppTab.initial == .stats ? .stats : .trips
     @State private var sheet: RootSheet?
+    /// De rit die het tabblad Ritten moet openen.
+    @State private var requestedTrip: UUID?
     @State private var didStart = false
 
     var body: some View {
         TabView(selection: $tab) {
-            Tab("Auto", systemImage: "car.side.fill", value: AppTab.car) { CarScreen(open: show) { sheet = $0 } }
-            Tab("Ritten", systemImage: "list.bullet.rectangle", value: AppTab.log) { LogScreen(section: $logSection) }
+            Tab("Auto", systemImage: "car.side.fill", value: AppTab.car) { CarScreen(open: show, openTrip: showTrip) { sheet = $0 } }
+            Tab("Ritten", systemImage: "list.bullet.rectangle", value: AppTab.log) { LogScreen(section: $logSection, requestedTrip: $requestedTrip) }
         }
         .onOpenURL { url in
             // Zonder lopende rit opent een widget gewoon de auto.
@@ -110,6 +112,7 @@ struct RootView: View {
                 case "rit", "waarschuwing", "pauze", "rijden": sheet = .trip
                 case "instellingen", "plekken", "instelhulp": sheet = .settings
                 case "startvenster": sheet = .start
+                case "dashboard": sheet = .dashboard
                 case "opreis", "opreis-kaart", "checklist": sheet = .travel
                 default: break
                 }
@@ -126,9 +129,15 @@ struct RootView: View {
             case .start: StartSheet { didStart = true }
             case .travel: TravelScreen()
             case .settings: SettingsScreen()
+            case .dashboard: DashboardSheet()
             }
         }
         .modifier(ProblemAlert(isActive: sheet == nil))
+    }
+
+    private func showTrip(_ id: UUID) {
+        requestedTrip = id
+        show(.log)
     }
 
     /// Pas als het startvenster dicht is, kan het venster van de rit open.
@@ -170,7 +179,7 @@ extension AppTab {
     static var initial: AppTab {
         #if DEBUG
         switch Demo.screen {
-        case "ritten", "ritten-rijdt", "kaart", "toevoegen", "splitsen", "sluitcontrole", "nakijken", "zoeken", "rapport", "leaseauto",
+        case "ritten", "ritten-rijdt", "kaart", "toevoegen", "splitsen", "sluitcontrole", "nakijken", "verwijderd", "zoeken", "rapport", "leaseauto",
              "rapport-lease": return .log
         case "statistiek": return .stats
         default: return .car

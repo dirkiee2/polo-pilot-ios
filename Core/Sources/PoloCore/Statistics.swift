@@ -1,10 +1,11 @@
 import Foundation
 
 public enum StatsPeriod: String, CaseIterable, Sendable {
-    case month, year, all
+    case week, month, year, all
 
     public var label: String {
         switch self {
+        case .week: "Week"
         case .month: "Maand"
         case .year: "Jaar"
         case .all: "Alles"
@@ -14,7 +15,7 @@ public enum StatsPeriod: String, CaseIterable, Sendable {
     /// Stap van de staven in de grafiek.
     public var step: Calendar.Component {
         switch self {
-        case .month: .day
+        case .week, .month: .day
         case .year: .month
         case .all: .year
         }
@@ -23,7 +24,10 @@ public enum StatsPeriod: String, CaseIterable, Sendable {
     /// `offset` 0 is de huidige periode, -1 de vorige. Voor alles is er geen grens.
     public func interval(offset: Int = 0, now: Date, calendar: Calendar) -> DateInterval? {
         guard self != .all else { return nil }
-        let unit: Calendar.Component = self == .month ? .month : .year
+        // Een week begint op maandag, wat de instelling van de telefoon ook is.
+        var calendar = calendar
+        calendar.firstWeekday = 2
+        let unit: Calendar.Component = self == .week ? .weekOfYear : self == .month ? .month : .year
         // Eerst naar het begin van de periode: vanaf 31 maart een maand terug is anders geen februari.
         guard let start = calendar.dateInterval(of: unit, for: now)?.start,
               let shifted = calendar.date(byAdding: unit, value: offset, to: start) else { return nil }

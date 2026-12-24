@@ -34,6 +34,8 @@ final class TripController: NSObject {
             checkPersonalLimit(before: oldValue)
         }
     }
+    /// De prullenbak, laatst verwijderd eerst.
+    private(set) var deletedTrips: [DeletedTrip] = []
     private(set) var refuels: [Refuel] = [] {
         didSet {
             guard refuels != oldValue else { return }
@@ -130,6 +132,7 @@ final class TripController: NSObject {
         registerNotificationActions()
         // Stopte iOS de app na *Auto verlaten*, dan kan de rit inmiddels klaar zijn.
         finishIfParked()
+        purgeDeleted()
         if active != nil {
             beginTracking()
         } else {
@@ -167,6 +170,13 @@ final class TripController: NSObject {
         let year = calendar.component(.year, from: Date())
         let was = PersonalUse(trips: old, year: year, car: car, calendar: calendar).status
         let use = PersonalUse(trips: trips, year: year, car: car, calendar: calendar)
+        // Na een correctie weer onder een grens: dan mag de echte melding later alsnog komen.
+        var passed: [String] = []
+        if use.status < .late { passed.append("\(year)-boven") }
+        if use.status == .good { passed.append("\(year)-bijna") }
+        if settings.sentLimitNotices.contains(where: passed.contains) {
+            settings.sentLimitNotices.removeAll(where: passed.contains)
+        }
         guard use.status > was else { return }
         let id = "\(year)-\(use.status == .late ? "boven" : "bijna")"
         guard !settings.sentLimitNotices.contains(id) else { return }
@@ -206,6 +216,7 @@ final class TripController: NSObject {
             }
         }
         read("De eerdere ritten zijn onleesbaar. Het bestand is apart bewaard.") { trips = try store.loadTrips() }
+        read("De verwijderde ritten zijn onleesbaar. Het bestand is apart bewaard.") { deletedTrips = try store.loadDeleted() }
         read("De tankbeurten zijn onleesbaar. Het bestand is apart bewaard.") { refuels = try store.loadRefuels() }
         read("De vaste plekken zijn onleesbaar. Het bestand is apart bewaard.") { places = try store.loadPlaces() }
         read("De reizen zijn onleesbaar. Het bestand is apart bewaard.") { journeys = try store.loadJourneys() }
@@ -406,11 +417,66 @@ final class TripController: NSObject {
         save(trips: trips)
     }
 
+    /// Naar de prullenbak, met behoud van de route. Eerst daar wegschrijven, dan pas uit de lijst.
     func delete(_ trip: Trip) {
-        trips.removeAll { $0.id == trip.id }
-        guard save(trips: trips) else { return }
-        store.deleteRoute(trip.id)
+        guard let current = trips.first(where: { $0.id == trip.id }) else { return }
+        let before = deletedTrips
+        guard replace(deleted: [DeletedTrip(trip: current, deletedAt: Date())] + before.filter { $0.id != current.id }) else { return }
+        let updated = trips.filter { $0.id != current.id }
+        guard save(trips: updated) else {
+            replace(deleted: before)
+            return
+        }
+        trips = updated
         if active == nil { display.end(last: lastTrip) }
+    }
+
+    @discardableResult
+    func restoreDeleted(_ id: UUID) -> Bool {
+        guard let entry = deletedTrips.first(where: { $0.id == id }) else { return false }
+        // Kwam de rit al terug uit een back-up, dan alleen de prullenbak opruimen.
+        if !trips.contains(where: { $0.id == id }) {
+            let updated = Self.newestFirst(trips + [entry.trip])
+            guard save(trips: updated) else { return false }
+            trips = updated
+            if active == nil { display.end(last: lastTrip) }
+        }
+        return replace(deleted: deletedTrips.filter { $0.id != id })
+    }
+
+    func emptyDeleted() { remove(deleted: deletedTrips) }
+
+    /// Na 30 dagen verdwijnt een verwijderde rit echt, met zijn route.
+    func purgeDeleted(now: Date = Date()) {
+        // Nog niet alles gelezen: dan wacht opruimen, zonder melding.
+        guard !needsReload else { return }
+        remove(deleted: deletedTrips.filter { $0.isExpired(now: now) })
+    }
+
+    private func remove(deleted gone: [DeletedTrip]) {
+        let ids = Set(gone.map(\.id))
+        guard !ids.isEmpty, replace(deleted: deletedTrips.filter { !ids.contains($0.id) }) else { return }
+        // Een rit die ook weer in de lijst staat, houdt zijn route.
+        for id in ids where !trips.contains(where: { $0.id == id }) { store.deleteRoute(id) }
+    }
+
+    @discardableResult
+    private func replace(deleted list: [DeletedTrip]) -> Bool {
+        guard saveList({ try store.save(deleted: list) }) else { return false }
+        deletedTrips = list
+        return true
+    }
+
+    /// Andere vertrek- en aankomsttijd. De lijst blijft op begintijd gesorteerd.
+    @discardableResult
+    func setTimes(_ id: UUID, start: Date, end: Date) -> Bool {
+        guard let current = trips.first(where: { $0.id == id }),
+              let changed = TripEditing.retimed(current, start: start, end: end, now: Date()) else { return false }
+        let updated = Self.newestFirst(trips.filter { $0.id != id } + [changed])
+        guard save(trips: updated) else { return false }
+        trips = updated
+        if active == nil { display.end(last: lastTrip) }
+        return true
     }
 
     /// Een achteraf ingevoerde rit.
@@ -426,7 +492,7 @@ final class TripController: NSObject {
     /// Voegt twee ritten met hun routes samen onder het id van de vroegste.
     /// Eerst de nieuwe route, dan de rittenlijst, pas daarna verdwijnt de oude route.
     @discardableResult
-    func merge(_ a: Trip, _ b: Trip) async -> Bool {
+    func merge(_ a: Trip, _ b: Trip, purpose: TripPurpose? = nil) async -> Bool {
         let store = store, idA = a.id, idB = b.id
         let read = Task.detached {
             let textA = try store.routeText(idA), textB = try store.routeText(idB)
@@ -435,7 +501,7 @@ final class TripController: NSObject {
         guard let texts = try? await read.value else { return routeUnreadable() }
         // Tijdens het lezen kan er iets zijn veranderd, dus reken met de ritten van nu.
         guard let nowA = trips.first(where: { $0.id == idA }), let nowB = trips.first(where: { $0.id == idB }),
-              let merged = TripEditing.merge(nowA, nowB) else { return false }
+              let merged = TripEditing.merge(nowA, nowB, purpose: purpose) else { return false }
         let absorbed = merged.id == idA ? idB : idA
         let previous = merged.id == idA ? texts.a : texts.b
         if !texts.both.isEmpty {
@@ -526,6 +592,11 @@ final class TripController: NSObject {
         places = restore.places
         journeys = restore.journeys
         carPhoto = store.loadPhoto().flatMap(UIImage.init)
+        // Een rit die uit de back-up terugkwam, hoort niet ook nog in de prullenbak.
+        let present = Set(trips.map(\.id))
+        if deletedTrips.contains(where: { present.contains($0.id) }) {
+            replace(deleted: deletedTrips.filter { !present.contains($0.id) })
+        }
         logbook.log("back-up teruggezet")
         if active == nil { display.end(last: lastTrip) }
         return true
@@ -718,6 +789,16 @@ final class TripController: NSObject {
                                           address: nearest.address?.fullAddress.replacingOccurrences(of: "\n", with: ", ")))
     }
 
+    /// Bevestigt in één keer de soort van de nagekeken ritten, met één keer opslaan.
+    @discardableResult
+    func confirmReview(_ purposes: [UUID: TripPurpose]) -> Bool {
+        let updated = TripReview.apply(purposes, to: trips)
+        guard updated != trips else { return true }
+        guard save(trips: updated) else { return false }
+        trips = updated
+        return true
+    }
+
     /// Zoekt ontbrekende adressen van ritten en tankbeurten op.
     func fillAddresses() async { await addresses.run(self) }
 
@@ -738,6 +819,7 @@ final class TripController: NSObject {
         autoBackup.retryIfNeeded()
         announcer.cancelGPSWarning()
         finishIfParked()
+        purgeDeleted()
         if let active {
             // Een GPS-sessie die op de achtergrond begon, kan door iOS beperkt zijn. In beeld start hij opnieuw.
             if active.idleSeconds(at: Date()) < ActiveTrip.abandonSeconds {

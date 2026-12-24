@@ -26,6 +26,8 @@ final class Settings {
     var kmReminderDate: Date? { didSet { defaults.set(kmReminderDate, forKey: "kmReminderDate") } }
     /// Verstuurde meldingen over de privégrens, als "jaar-grens". Elk hooguit één keer.
     var sentLimitNotices: [String] { didSet { defaults.set(sentLimitNotices, forKey: "sentLimitNotices") } }
+    /// De kaart *Nog instellen* is weggedrukt.
+    var hidesSetup: Bool { didSet { defaults.set(hidesSetup, forKey: "hidesSetup") } }
     var theme: AppTheme { didSet { defaults.set(theme.rawValue, forKey: "theme") } }
     var tankerkoenigKey: String { didSet { Keychain.save(tankerkoenigKey) } }
 
@@ -46,6 +48,7 @@ final class Settings {
         kmReminderTarget = defaults.object(forKey: "kmReminderTarget") as? Int
         kmReminderDate = defaults.object(forKey: "kmReminderDate") as? Date
         sentLimitNotices = defaults.stringArray(forKey: "sentLimitNotices") ?? []
+        hidesSetup = defaults.bool(forKey: "hidesSetup")
         theme = defaults.string(forKey: "theme").flatMap(AppTheme.init) ?? .dark
         tankerkoenigKey = Keychain.load() ?? ""
     }

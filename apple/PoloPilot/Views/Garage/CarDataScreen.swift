@@ -32,7 +32,7 @@ struct CarDataScreen: View {
             bottomSection
         }
         .nightBackground()
-        .navigationTitle("Autodata (proef)")
+        .navigationTitle("Gegevens van Volkswagen")
         .fileImporter(isPresented: $isImporting, allowedContentTypes: [.zip], allowsMultipleSelection: true) { choice in
             if case .success(let urls) = choice, !urls.isEmpty { Task { await load(urls) } }
         }
@@ -58,12 +58,8 @@ struct CarDataScreen: View {
     private var measuredSection: some View {
         let newest = fields.compactMap(\.measuredAt).max()
         return Section {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(newest.map { "Laatst gemeten op \(Dutch.day($0)) om \(Dutch.clock($0))" } ?? "Meetmoment onbekend")
-                    .font(.headline)
-                staleLabel(newest)
-            }
-            .accessibilityElement(children: .combine)
+            Text(newest.map { "Laatst gemeten op \(Dutch.day($0)) om \(Dutch.clock($0))" } ?? "Meetmoment onbekend")
+                .font(.headline)
         }
     }
 
@@ -82,9 +78,10 @@ struct CarDataScreen: View {
         Section {
             row("Kilometerstand", values.odometer.map { "\(Dutch.number(Double($0.value))) km" }, values.odometer?.measuredAt)
             row("Tankinhoud", values.fuelPercent.map { "\($0.value)%" }, values.fuelPercent?.measuredAt)
-            row("Actieradius", values.rangeKm.map { "\(Dutch.number(Double($0.value))) km" }, values.rangeKm?.measuredAt)
+            row("Bereik", values.rangeKm.map { "\(Dutch.number(Double($0.value))) km" }, values.rangeKm?.measuredAt)
             serviceRow("Inspectiebeurt", km: values.inspectionKm, days: values.inspectionDays, values: values)
             serviceRow("Olie verversen", km: values.oilKm, days: values.oilDays, values: values)
+            upcomingRow(values.upcomingService(calendar: .current))
         } header: {
             Text("Belangrijk")
         }
@@ -98,8 +95,18 @@ struct CarDataScreen: View {
             row(title, left.isEmpty ? nil : left.joined(separator: " · "), km?.measuredAt ?? days?.measuredAt)
             if plan != ServicePlan() {
                 let parts = [plan.km.map { "bij \(Dutch.number(Double($0))) km" }, plan.date.map { "op \(Dutch.day($0))" }].compactMap { $0 }
-                Text("Volgende beurt: \(parts.joined(separator: " of "))").font(.subheadline)
-                adopt(title) { controller.adoptService(plan) ? "Overgenomen als volgende beurt." : "Bewaren lukt niet." }
+                Text("Dan: \(parts.joined(separator: " of "))").font(.subheadline)
+            }
+        }
+    }
+
+    /// Eén knop, voor wat van inspectie en olie het eerst komt.
+    @ViewBuilder private func upcomingRow(_ plan: ServicePlan) -> some View {
+        if plan != ServicePlan() {
+            VStack(alignment: .leading, spacing: 8) {
+                let parts = [plan.km.map { "bij \(Dutch.number(Double($0))) km" }, plan.date.map { "op \(Dutch.day($0))" }].compactMap { $0 }
+                Text("Eerstvolgende beurt: \(parts.joined(separator: " of "))").font(.subheadline.weight(.semibold))
+                adopt("beurt") { controller.adoptService(plan) ? "Overgenomen als volgende beurt." : "Bewaren lukt niet." }
             }
         }
     }
@@ -111,16 +118,9 @@ struct CarDataScreen: View {
             if value != nil {
                 Text(measuredAt.map { "Gemeten op \(Dutch.day($0)) om \(Dutch.clock($0))" } ?? "Meetmoment onbekend")
                     .font(.caption).foregroundStyle(Color.muted)
-                staleLabel(measuredAt)
             }
         }
         .accessibilityElement(children: .combine)
-    }
-
-    @ViewBuilder private func staleLabel(_ measuredAt: Date?) -> some View {
-        if CarData.Reading(0, at: measuredAt).isStale(at: Date()) {
-            Text("Verouderd").font(.caption.bold()).foregroundStyle(Color.warning)
-        }
     }
 
     @ViewBuilder private var allData: some View {
@@ -229,7 +229,7 @@ struct CarDataScreen: View {
         let odometer = outcome.odometer.map { note(for: $0) } ?? (values.odometer == nil ? "Niet in deze bestanden." : "Niet overgenomen: het meetmoment ontbreekt.")
         let fuel = outcome.fuel.map { note(for: $0) } ?? (values.fuelPercent == nil && values.rangeKm == nil
             ? "Niet in deze bestanden." : "Niet overgenomen: het meetmoment ontbreekt.")
-        return (outcome.stored ? [] : ["De gegevens bewaren lukt niet."]) + ["Kilometerstand: \(odometer)", "Tank en actieradius: \(fuel)"]
+        return (outcome.stored ? [] : ["De gegevens bewaren lukt niet."]) + ["Kilometerstand: \(odometer)", "Tank en bereik: \(fuel)"]
     }
 
     private func note(for outcome: TripController.Adoption) -> String {
@@ -266,7 +266,9 @@ struct CarDataScreen: View {
             // Zonder gegevens (leeg, kapot of van twee auto's) verandert er niets.
             if !found.measurements.isEmpty || !found.values.isEmpty {
                 let outcome = controller.importPortal(found.measurements, values: found.values)
-                report = summary(outcome, values: found.values)
+                report = !found.values.isEmpty ? summary(outcome, values: found.values)
+                    : outcome.stored ? ["Er zijn alleen overige gegevens toegevoegd. Kilometerstand, tank en onderhoud zaten er niet in."]
+                    : ["De gegevens bewaren lukt niet."]
             }
         } catch PortalImport.Failure.tooMany {
             messages = ["Kies hooguit \(PortalImport.maxArchives) bestanden tegelijk."]

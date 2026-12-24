@@ -48,13 +48,6 @@ import Testing
         #expect(summary.fieldNames.isEmpty)
     }
 
-    @Test func verouderdVanafEenHalfUur() {
-        let now = Date()
-        #expect(!CarData.Reading(1, at: now.addingTimeInterval(-29 * 60)).isStale(at: now))
-        #expect(CarData.Reading(1, at: now.addingTimeInterval(-30 * 60)).isStale(at: now))
-        #expect(!CarData.Reading(1, at: nil).isStale(at: now))
-    }
-
     @Test func metingVoorOvernemen() {
         let now = Date()
         var data = CarData(fuelPercent: .init(60, at: now), rangeKm: .init(450, at: now.addingTimeInterval(-60)))

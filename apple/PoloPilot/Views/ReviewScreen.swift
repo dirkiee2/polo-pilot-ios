@@ -1,29 +1,43 @@
 import PoloCore
 import SwiftUI
 
-/// Automatische ritten één voor één nakijken: privé of zakelijk.
+/// Automatische ritten in één lijst nakijken: privé of zakelijk, en dan alles in één keer bewaren.
 struct ReviewScreen: View {
     @Environment(TripController.self) private var controller
+    /// Alleen wat je zelf omzette. Blijft staan als je een rit bekijkt.
+    @State private var choices: [UUID: TripPurpose] = [:]
 
     var body: some View {
         let open = controller.trips.filter(\.needsReview).sorted { $0.startedAt > $1.startedAt }
         Group {
-            if let trip = open.first {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        Text(open.count == 1 ? "Nog 1 rit" : "Nog \(open.count) ritten")
-                            .font(.subheadline).foregroundStyle(Color.muted)
-                        ReviewCard(trip: trip)
-                        NavigationLink(value: LogRoute.trip(trip.id)) {
-                            Label("Bekijk rit", systemImage: "map").frame(maxWidth: .infinity, minHeight: 44)
-                        }
-                        choices(for: trip)
-                    }
-                    .padding()
-                }
-            } else {
+            if open.isEmpty {
                 ContentUnavailableView("Alles nagekeken", systemImage: "checkmark.circle",
                                        description: Text("Nieuwe automatische ritten verschijnen hier."))
+            } else {
+                List {
+                    Section {
+                        Text("Het voorstel staat al aan. Pas aan wat niet klopt.").font(.subheadline).foregroundStyle(Color.muted)
+                    }
+                    ForEach(open) { trip in
+                        Section {
+                            NavigationLink(value: LogRoute.trip(trip.id)) { ReviewRow(trip: trip) }
+                            Picker("Soort rit van \(Dutch.day(trip.startedAt)) om \(Dutch.clock(trip.startedAt))", selection: purpose(of: trip)) {
+                                ForEach(TripPurpose.allCases, id: \.self) { Text($0.label) }
+                            }
+                            .pickerStyle(.segmented)
+                        }
+                    }
+                    Section {
+                        Button {
+                            confirm(open)
+                        } label: {
+                            Text("Alles klopt").font(.headline).foregroundStyle(Color.night).frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .listRowBackground(Color.clear)
+                    }
+                }
+                .scrollContentBackground(.hidden)
             }
         }
         .background(Color.night)
@@ -31,57 +45,40 @@ struct ReviewScreen: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func choices(for trip: Trip) -> some View {
-        let suggestion = PlaceRules.suggestedPurpose(for: trip, places: controller.places, history: controller.trips)
-        return HStack(spacing: 12) {
-            ForEach(TripPurpose.allCases, id: \.self) { purpose in
-                choice(purpose, isSuggested: purpose == suggestion, for: trip)
-            }
-        }
+    private func proposal(_ trip: Trip) -> TripPurpose {
+        choices[trip.id] ?? TripReview.proposal(for: trip, places: controller.places, history: controller.trips)
     }
 
-    private func choice(_ purpose: TripPurpose, isSuggested: Bool, for trip: Trip) -> some View {
-        Button {
-            controller.edit(trip.id) {
-                $0.purpose = purpose
-                $0.needsReview = false
-            }
-        } label: {
-            VStack(spacing: 2) {
-                Text(purpose.label).font(.title3.bold())
-                if isSuggested { Label("Voorstel", systemImage: "sparkles").font(.caption) }
-            }
-            .foregroundStyle(isSuggested ? Color.night : Color.primary)
-            .frame(maxWidth: .infinity, minHeight: 56)
-        }
-        .buttonStyle(.borderedProminent)
-        .tint(isSuggested ? Color.pilot : Color.primary.opacity(0.15))
+    private func purpose(of trip: Trip) -> Binding<TripPurpose> {
+        Binding(get: { proposal(trip) }, set: { choices[trip.id] = $0 })
+    }
+
+    private func confirm(_ open: [Trip]) {
+        let purposes = Dictionary(open.map { ($0.id, proposal($0)) }, uniquingKeysWith: { first, _ in first })
+        if controller.confirmReview(purposes) { choices = [:] }
     }
 }
 
-private struct ReviewCard: View {
+private struct ReviewRow: View {
     @Environment(TripController.self) private var controller
     let trip: Trip
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("\(Dutch.day(trip.startedAt)) · \(times)").font(.headline)
-            place("Van", trip.start)
-            place("Naar", trip.end)
-            Text("\(Dutch.number(trip.distanceKm, decimals: 1)) km").font(.largeTitle.bold()).monospacedDigit()
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("\(Dutch.relativeDay(trip.startedAt, now: Date(), calendar: .current)) · \(Dutch.times(trip.startedAt, trip.endedAt))")
+                    .font(.headline).monospacedDigit()
+                Spacer()
+                Text("\(Dutch.number(trip.distanceKm)) km").font(.headline).monospacedDigit()
+            }
+            Text("Van \(name(trip.start))").font(.subheadline)
+            Text("Naar \(name(trip.end))").font(.subheadline)
+            if trip.endMissing == true {
+                Label("Einde niet opgenomen", systemImage: "exclamationmark.circle.fill").font(.caption.weight(.semibold)).foregroundStyle(Color.warning)
+            }
         }
-        .card()
         .accessibilityElement(children: .combine)
     }
 
-    private var times: String {
-        Dutch.clock(trip.startedAt) + (trip.endedAt.map { " tot \(Dutch.clock($0))" } ?? "")
-    }
-
-    private func place(_ title: String, _ place: Place?) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption).foregroundStyle(Color.muted)
-            Text(PlaceRules.label(place, in: controller.places) ?? "Onbekend").font(.title3)
-        }
-    }
+    private func name(_ place: Place?) -> String { PlaceRules.label(place, in: controller.places) ?? "onbekend" }
 }

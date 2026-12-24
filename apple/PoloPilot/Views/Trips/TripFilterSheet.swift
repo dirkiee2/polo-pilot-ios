@@ -4,6 +4,7 @@ import SwiftUI
 /// Kiezen op soort en periode. Het zoekveld staat boven de lijst zelf.
 struct TripFilterSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(TripController.self) private var controller
     @Binding var filter: TripFilter
 
     var body: some View {
@@ -17,6 +18,15 @@ struct TripFilterSheet: View {
                     .pickerStyle(.segmented)
                 }
                 Section {
+                    Menu("Kies een maand") {
+                        ForEach(months, id: \.start) { month in
+                            Button(month.start.formatted(Date.FormatStyle(locale: Locale(identifier: "nl_NL")).month(.wide).year())) {
+                                filter.period = .custom
+                                (filter.from, filter.to) = (month.start, month.end.addingTimeInterval(-1))
+                            }
+                        }
+                    }
+                    .disabled(controller.trips.isEmpty)
                     Picker("Periode", selection: $filter.period) {
                         ForEach(TripFilter.Period.allCases, id: \.self) { Text($0.label) }
                     }
@@ -34,5 +44,11 @@ struct TripFilterSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Klaar") { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    /// De maanden waarin je hebt gereden, nieuwste eerst.
+    private var months: [DateInterval] {
+        let all = controller.trips.compactMap { Calendar.current.dateInterval(of: .month, for: $0.startedAt) }
+        return Dictionary(all.map { ($0.start, $0) }, uniquingKeysWith: { first, _ in first }).values.sorted { $0.start > $1.start }
     }
 }

@@ -14,7 +14,9 @@ public enum TripEditing {
         return endA <= b.startedAt || endB <= a.startedAt
     }
 
-    public static func merge(_ a: Trip, _ b: Trip) -> Trip? {
+    /// `purpose` is de keuze van de bestuurder als een privé- en een zakelijke rit samengaan. Zonder keuze
+    /// wint de soort van het langste deel.
+    public static func merge(_ a: Trip, _ b: Trip, purpose: TripPurpose? = nil) -> Trip? {
         guard canMerge(a, b) else { return nil }
         let (first, last) = a.startedAt <= b.startedAt ? (a, b) : (b, a)
         guard let firstEnd = first.endedAt else { return nil }
@@ -24,7 +26,9 @@ public enum TripEditing {
         result.endOdometer = last.endOdometer
         result.end = last.end
         result.hasGap = first.hasGap || last.hasGap
-        result.needsReview = first.needsReview || last.needsReview
+        // Zelf de soort kiezen telt als nakijken.
+        result.needsReview = purpose == nil && (first.needsReview || last.needsReview)
+        result.endMissing = last.endMissing
         result.breaks = first.breaks + last.breaks
         if last.startedAt.timeIntervalSince(firstEnd) > minimumSeconds {
             result.breaks.append(Break(start: firstEnd, end: last.startedAt, automatic: true))
@@ -48,7 +52,7 @@ public enum TripEditing {
             }
         }
 
-        result.purpose = last.distanceKm > first.distanceKm ? last.purpose : first.purpose
+        result.purpose = purpose ?? (last.distanceKm > first.distanceKm ? last.purpose : first.purpose)
         result.note = notes(first.note, last.note)
         let route = notes(first.deviatingRoute ?? "", last.deviatingRoute ?? "")
         result.deviatingRoute = route.isEmpty ? nil : route
@@ -61,6 +65,7 @@ public enum TripEditing {
 
     /// `nil` als er niet aan beide kanten een minuut overblijft, of als de rit alleen kilometerstanden heeft:
     /// zonder tussenstand zouden die kilometers verdwijnen.
+    /// Met beide standen wordt het totaal van de teller verdeeld. De delen zijn dan deels geschat.
     /// Knip de route daarna op `second.startedAt`.
     public static func split(_ trip: Trip, at time: Date, route: Route) -> (first: Trip, second: Trip)? {
         guard let endedAt = trip.endedAt, trip.gpsMeters > 0 || (trip.odometerKm ?? 0) == 0 else { return nil }
@@ -72,6 +77,7 @@ public enum TripEditing {
         var first = trip
         first.endedAt = firstEnd
         first.endOdometer = nil
+        first.endMissing = nil
         first.end = place(route, at: firstEnd)
         first.breaks = trip.breaks.filter { $0.end <= firstEnd }.sorted { $0.start < $1.start }
 
@@ -79,19 +85,63 @@ public enum TripEditing {
         second.id = UUID()
         second.startedAt = secondStart
         second.startOdometer = nil
-        // Bij welk deel de omrijkilometers horen is onbekend. Ze blijven bij het eerste, zodat ze niet dubbel tellen.
-        second.privateDetourKm = nil
         second.start = place(route, at: secondStart)
         second.breaks = trip.breaks.filter { $0.start >= secondStart }.sorted { $0.start < $1.start }
 
         let share = routeShare(route, at: secondStart, afterPause: pause != nil)
             ?? timeShare(first.drivingSeconds(at: firstEnd), second.drivingSeconds(at: endedAt))
+        // De teller gaat voor. Zonder stand op het knippunt is de verdeling een schatting.
+        let meters = trip.odometerKm.map { Double($0) * 1000 } ?? trip.gpsMeters
+        if trip.odometerKm != nil {
+            first.hasGap = true
+            second.hasGap = true
+        }
         // Het grootste deel uitrekenen en de rest aftrekken: dan is de som op de laatste decimaal gelijk.
-        let larger = trip.gpsMeters * max(share, 1 - share)
-        let smaller = trip.gpsMeters - larger
+        let larger = meters * max(share, 1 - share)
+        let smaller = meters - larger
         first.gpsMeters = share >= 0.5 ? larger : smaller
         second.gpsMeters = share >= 0.5 ? smaller : larger
+        // Bij welk deel de omrijkilometers horen is onbekend. Ze blijven bij het eerste, zodat ze niet dubbel tellen.
+        // Passen ze daar niet in, dan gaat de rest mee naar het tweede.
+        second.privateDetourKm = nil
+        if let detour = trip.privateDetourKm, detour > first.distanceKm {
+            first.privateDetourKm = first.distanceKm
+            second.privateDetourKm = detour - first.distanceKm
+        }
         return (first, second)
+    }
+
+    // MARK: - Tijden aanpassen
+
+    public enum TimeProblem: Equatable, Sendable { case arrivalNotAfterDeparture, inFuture }
+
+    public static func timeProblem(start: Date, end: Date, now: Date) -> TimeProblem? {
+        if end <= start { return .arrivalNotAfterDeparture }
+        return end > now ? .inFuture : nil
+    }
+
+    /// Andere tijden voor een afgeronde rit. Pauzes worden ingekort tot wat binnen de rit valt of vervallen.
+    /// Afstand en kilometerstanden blijven. `nil` als de tijden niet kunnen.
+    public static func retimed(_ trip: Trip, start: Date, end: Date, now: Date) -> Trip? {
+        guard let oldEnd = trip.endedAt, timeProblem(start: start, end: end, now: now) == nil else { return nil }
+        var result = trip
+        result.startedAt = start
+        result.endedAt = end
+        result.breaks = trip.breaks.compactMap { pause in
+            var pause = pause
+            pause.start = max(pause.start, start)
+            pause.end = min(pause.end, end)
+            return pause.end > pause.start ? pause : nil
+        }
+        // Zelf een aankomsttijd invullen lost de melding over de gestopte opname op.
+        if end != oldEnd { result.endMissing = nil }
+        return result
+    }
+
+    /// Andere ritten in dezelfde tijd, oudste eerst. Aansluiten mag.
+    public static func overlapping(_ id: UUID, start: Date, end: Date, in trips: [Trip]) -> [Trip] {
+        trips.filter { $0.id != id && $0.startedAt < end && ($0.endedAt ?? .distantFuture) > start }
+            .sorted { $0.startedAt < $1.startedAt }
     }
 
     /// Pauzes waarop splitsen voor de hand ligt, de langste eerst.

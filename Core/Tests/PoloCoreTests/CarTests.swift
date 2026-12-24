@@ -12,17 +12,6 @@ private let hour: TimeInterval = 3600
         #expect(LicensePlate.formatted("ZZZZ99") == "ZZ-ZZ-99")
         #expect(LicensePlate.formatted("99zzz9") == "99-ZZZ-9")
         #expect(!LicensePlate.isValid("Z-999-Z"))
-        #expect(VehicleRecord.url(plate: "Z&a=1") == nil)
-    }
-
-    @Test func leestRdw() throws {
-        let json = #"[{"merk":"VOLKSWAGEN","handelsbenaming":"POLO","eerste_kleur":"GRIJS","vervaldatum_apk":"20270325","openstaande_terugroepactie_indicator":"Nee","extra":"x"}]"#
-        let record = try #require(try VehicleRecord.decode(Data(json.utf8)))
-        #expect(record.model == "Volkswagen Polo")
-        #expect(record.color == "grijs")
-        #expect(record.inspectionDue.map { Dutch.day($0, timeZone: TimeZone(identifier: "Europe/Amsterdam")!) } == "25 mrt 2027")
-        #expect(!record.hasRecall)
-        #expect(try VehicleRecord.decode(Data("[]".utf8)) == nil)
     }
 }
 

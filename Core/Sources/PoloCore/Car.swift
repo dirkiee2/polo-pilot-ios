@@ -94,33 +94,6 @@ public struct Car: Codable, Equatable, Sendable {
     }
 }
 
-/// Openbare voertuiggegevens van de RDW.
-public struct VehicleRecord: Equatable, Sendable {
-    public var model: String
-    public var color: String?
-    public var inspectionDue: Date?
-    public var hasRecall: Bool
-
-    public static func url(plate: String) -> URL? {
-        guard LicensePlate.isValid(plate) else { return nil }
-        return URL(string: "https://opendata.rdw.nl/resource/m9d7-ebf2.json?kenteken=\(LicensePlate.normalized(plate))")
-    }
-
-    /// `nil` als de RDW dit kenteken niet kent.
-    public static func decode(_ data: Data) throws -> VehicleRecord? {
-        try JSONDecoder().decode([Row].self, from: data).first.map { row in
-            let words = [row.merk, row.handelsbenaming].compactMap { $0?.capitalized }
-            return VehicleRecord(model: words.joined(separator: " "), color: row.eerste_kleur?.lowercased(),
-                                 inspectionDue: RDW.date(row.vervaldatum_apk), hasRecall: row.openstaande_terugroepactie_indicator == "Ja")
-        }
-    }
-
-    private struct Row: Decodable {
-        var merk: String?, handelsbenaming: String?, eerste_kleur: String?, vervaldatum_apk: String?
-        var openstaande_terugroepactie_indicator: String?
-    }
-}
-
 /// Wat er naar schatting op de teller en in de tank zit. Het dashboard van de auto blijft leidend.
 public enum CarEstimate {
     /// De laatst genoteerde stand, zonder wat daarna is gereden.

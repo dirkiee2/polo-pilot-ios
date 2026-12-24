@@ -11,13 +11,15 @@ struct VehicleCardScreen: View {
                 VehicleFetchSection()
                 if let details {
                     VehicleDataSections(details: details)
-                    Section {
-                        NavigationLink("Terugroepacties", value: CarRoute.recalls)
-                    }
                 }
                 MonthlyCheckSection()
             } else {
                 NoPlateSection()
+            }
+            Section {
+                NavigationLink(value: CarRoute.recalls) {
+                    LabeledContent("Terugroepacties", value: controller.car.hasRecall ? "Open" : "")
+                }
             }
         }
         .nightBackground()

@@ -51,6 +51,13 @@ public struct CarData: Equatable, Sendable {
 }
 
 public extension CarData {
+    /// De eerstvolgende beurt: van inspectie en olie telt per onderdeel wat het eerst komt.
+    func upcomingService(calendar: Calendar) -> ServicePlan {
+        let plans = [nextService(km: inspectionKm, days: inspectionDays, calendar: calendar),
+                     nextService(km: oilKm, days: oilDays, calendar: calendar)]
+        return ServicePlan(km: plans.compactMap(\.km).min(), date: plans.compactMap(\.date).min())
+    }
+
     /// Tankinhoud en actieradius die je samen kunt overnemen.
     struct FuelMeasurement: Equatable, Sendable {
         public var percent: Int?
@@ -76,13 +83,6 @@ public extension CarData {
         // Het vroegste moment van de twee: dan gaan er eerder te veel dan te weinig gereden kilometers af.
         let readAt = [percent?.measuredAt, range?.measuredAt].compactMap { $0 }.min() ?? newest
         return FuelMeasurement(percent: percent?.value, rangeKm: range?.value, readAt: readAt)
-    }
-}
-
-public extension CarData.Reading {
-    /// Vanaf 30 minuten kan de auto al iets anders aangeven. Zonder meetmoment is de leeftijd onbekend.
-    func isStale(at now: Date) -> Bool {
-        measuredAt.map { now.timeIntervalSince($0) >= 30 * 60 } ?? false
     }
 }
 

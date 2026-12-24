@@ -3,7 +3,11 @@ import SwiftUI
 
 /// Eén rit: kaart, cijfers en alles wat je kunt verbeteren.
 struct TripDetail: View {
+    /// De velden met een getal. Die worden pas bewaard als je klaar bent met typen.
+    private enum Field: Hashable { case startOdometer, endOdometer, consumption, price, detour }
+
     @Environment(TripController.self) private var controller
+    @Environment(\.scenePhase) private var scenePhase
     let trip: Trip
     @State private var route: Route?
     @State private var showsMap = false
@@ -13,6 +17,10 @@ struct TripDetail: View {
     @State private var consumption: String
     @State private var price: String
     @State private var detour: String
+    @State private var showsTimes = false
+    /// Aangepast maar nog niet bewaard. Alleen die velden worden weggeschreven.
+    @State private var unsaved: Set<Field> = []
+    @FocusState private var focus: Field?
 
     init(trip: Trip) {
         self.trip = trip
@@ -26,6 +34,7 @@ struct TripDetail: View {
     var body: some View {
         let refuels = controller.refuels(during: trip)
         Form {
+            if trip.endMissing == true { endMissingSection }
             if let route, RouteMap.start(of: trip, route) != nil || RouteMap.end(of: trip, route) != nil {
                 Section {
                     Button { showsMap = true } label: {
@@ -64,6 +73,10 @@ struct TripDetail: View {
                 LabeledContent("Vertrek", value: Dutch.clock(trip.startedAt))
                 if let end = trip.endedAt {
                     LabeledContent("Aankomst", value: Dutch.clock(end))
+                    Button("Tijden aanpassen", systemImage: "clock") {
+                        finishTyping()
+                        showsTimes = true
+                    }
                 }
             }
             if !refuels.isEmpty {
@@ -75,26 +88,8 @@ struct TripDetail: View {
                 TextField("Aankomstadres", text: address(\.end), axis: .vertical)
                 placeRow(trip.end, "aankomst")
             }
-            Section {
-                NumberField(title: "Beginstand", text: $startOdometer, unit: "km", whole: true)
-                NumberField(title: "Eindstand", text: $endOdometer, unit: "km", whole: true)
-            } header: {
-                Text("Kilometerteller")
-            } footer: {
-                if let start = trip.startOdometer, let end = trip.endOdometer, end < start {
-                    Text("De eindstand is lager dan de beginstand. De afstand komt nu uit GPS.")
-                }
-            }
-            Section {
-                NumberField(title: "Gemiddeld verbruik", text: $consumption, unit: "l/100 km")
-                NumberField(title: "Literprijs", text: $price, unit: "€")
-                if let liters = trip.liters { LabeledContent("Verbruikt, schatting", value: "\(Dutch.number(liters, decimals: 1)) l") }
-                if let cost = trip.fuelCost { LabeledContent("Kosten, schatting", value: Dutch.euro(cost)) }
-            } header: {
-                Text("Brandstof")
-            } footer: {
-                Text("Dit zijn de kosten van verbruikte brandstof, niet wat je aan de pomp betaalde.")
-            }
+            odometerSection
+            fuelSection
             Section {
                 TextField("Bijvoorbeeld het doel van de rit", text: bind(\.note), axis: .vertical)
             } header: {
@@ -110,15 +105,97 @@ struct TripDetail: View {
         .fullScreenCover(isPresented: $showsMap) {
             if let route { RouteMapScreen(trip: trip, route: route, refuels: refuels) }
         }
-        .modifier(TripEditMenu(trip: trip))
+        .sheet(isPresented: $showsTimes) { TripTimesSheet(trip: trip) }
+        .modifier(TripEditMenu(trip: trip, prepare: finishTyping))
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle(Dutch.day(trip.startedAt))
         .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: startOdometer) { _, new in if new.isEmpty || Dutch.whole(new) != nil { edit { $0.startOdometer = Dutch.whole(new) } } }
-        .onChange(of: endOdometer) { _, new in if new.isEmpty || Dutch.whole(new) != nil { edit { $0.endOdometer = Dutch.whole(new) } } }
-        .onChange(of: consumption) { _, new in if new.isEmpty || Dutch.decimal(new) != nil { edit { $0.consumption = Dutch.decimal(new) } } }
-        .onChange(of: price) { _, new in if new.isEmpty || Dutch.decimal(new) != nil { edit { $0.pricePerLiter = Dutch.decimal(new) } } }
-        .onChange(of: detour) { _, new in if new.isEmpty || Dutch.decimal(new) != nil { edit { $0.privateDetourKm = Dutch.decimal(new) } } }
+        .onChange(of: startOdometer) { unsaved.insert(.startOdometer) }
+        .onChange(of: endOdometer) { unsaved.insert(.endOdometer) }
+        .onChange(of: consumption) { unsaved.insert(.consumption) }
+        .onChange(of: price) { unsaved.insert(.price) }
+        .onChange(of: detour) { unsaved.insert(.detour) }
+        .onChange(of: focus) { commit(except: focus) }
+        .onChange(of: scenePhase) { _, phase in if phase != .active { commit() } }
+        .onDisappear { commit() }
+        .toolbar {
+            // Het cijfertoetsenbord heeft zelf geen knop om te sluiten.
+            ToolbarItemGroup(placement: .keyboard) {
+                if focus != nil {
+                    Spacer()
+                    Button("Gereed", action: finishTyping)
+                }
+            }
+        }
+    }
+
+    private func finishTyping() {
+        focus = nil
+        commit()
+    }
+
+    /// Bewaart alles wat je hebt aangepast, behalve het veld waarin je nog typt.
+    /// Een ongeldig getal blijft staan, met de melding eronder.
+    private func commit(except typing: Field? = nil) {
+        for field in unsaved where field != typing {
+            switch field {
+            case .startOdometer: save(field, startOdometer, Dutch.whole) { $0.startOdometer = $1 }
+            case .endOdometer:
+                save(field, endOdometer, Dutch.whole) {
+                    $0.endOdometer = $1
+                    // Met de stand bij aankomst kloppen de kilometers weer.
+                    if $0.odometerKm != nil { $0.endMissing = nil }
+                }
+            case .consumption: save(field, consumption, Dutch.decimal) { $0.consumption = $1 }
+            case .price: save(field, price, Dutch.decimal) { $0.pricePerLiter = $1 }
+            case .detour: save(field, detour, Dutch.decimal) { $0.privateDetourKm = $1 }
+            }
+        }
+    }
+
+    private func save<Value>(_ field: Field, _ text: String, _ parse: (String) -> Value?, _ set: (inout Trip, Value?) -> Void) {
+        let value = parse(text)
+        guard text.isEmpty || value != nil else { return }
+        unsaved.remove(field)
+        edit { set(&$0, value) }
+    }
+
+    private var endMissingSection: some View {
+        Section {
+            Label("De opname stopte onderweg. Vul de kilometerstand bij aankomst in of pas de tijd aan.",
+                  systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(Color.warning)
+        }
+    }
+
+    private var odometerSection: some View {
+        Section {
+            NumberField(title: "Beginstand", text: $startOdometer, unit: "km", whole: true)
+                .focused($focus, equals: .startOdometer)
+            NumberField(title: "Eindstand", text: $endOdometer, unit: "km", whole: true)
+                .focused($focus, equals: .endOdometer)
+        } header: {
+            Text("Kilometerteller")
+        } footer: {
+            if let start = trip.startOdometer, let end = trip.endOdometer, end < start {
+                Text("De eindstand is lager dan de beginstand. De afstand komt nu uit GPS.")
+            }
+        }
+    }
+
+    private var fuelSection: some View {
+        Section {
+            NumberField(title: "Gemiddeld verbruik", text: $consumption, unit: "l/100 km")
+                .focused($focus, equals: .consumption)
+            NumberField(title: "Literprijs", text: $price, unit: "€")
+                .focused($focus, equals: .price)
+            if let liters = trip.liters { LabeledContent("Verbruikt, schatting", value: "\(Dutch.number(liters, decimals: 1)) l") }
+            if let cost = trip.fuelCost { LabeledContent("Kosten, schatting", value: Dutch.euro(cost)) }
+        } header: {
+            Text("Brandstof")
+        } footer: {
+            Text("Dit zijn de kosten van verbruikte brandstof, niet wat je aan de pomp betaalde.")
+        }
     }
 
     private var registrationSection: some View {
@@ -126,6 +203,7 @@ struct TripDetail: View {
             TextField("Afwijkende route", text: Binding(get: { trip.deviatingRoute ?? "" },
                                                         set: { new in edit { $0.deviatingRoute = new.isEmpty ? nil : new } }), axis: .vertical)
             NumberField(title: "Privé omgereden", text: $detour, unit: "km")
+                .focused($focus, equals: .detour)
         } header: {
             Text("Rittenregistratie")
         } footer: {

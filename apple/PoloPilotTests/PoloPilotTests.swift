@@ -136,6 +136,9 @@ private func settings() -> Settings { Settings(defaults: UserDefaults(suiteName:
         #expect(route.points.count == 3)
         #expect(route.segments.count == 1)
         second.delete(try #require(second.trips.first))
+        // De route blijft zolang de rit in de prullenbak staat.
+        #expect(await second.route(of: id).points.count == 3)
+        second.emptyDeleted()
         #expect(await second.route(of: id).points.isEmpty)
     }
 
@@ -784,16 +787,17 @@ extension RitTests {
         let second = drive(2)
         controller.add(second)
         #expect(sent == ["Je nadert je grens voor privé"])
-        // Terug onder de grens en er weer overheen geeft niets nieuws.
+        // Na een correctie onder de grens komt de melding bij de volgende keer weer.
         controller.edit(second.id) { $0.purpose = .business }
+        #expect(own.sentLimitNotices.isEmpty)
         controller.edit(second.id) { $0.purpose = .personal }
-        #expect(sent.count == 1)
-        controller.add(drive(99))
-        #expect(sent.count == 1)
-        controller.add(drive(1))
-        #expect(sent == ["Je nadert je grens voor privé", "Boven je grens voor privé"])
-        controller.add(drive(50))
         #expect(sent.count == 2)
+        controller.add(drive(99))
+        #expect(sent.count == 2)
+        controller.add(drive(1))
+        #expect(sent.last == "Boven je grens voor privé" && sent.count == 3)
+        controller.add(drive(50))
+        #expect(sent.count == 3)
 
         // Ritten die uit het bestand komen, zijn niet net bewaard.
         let reloaded = TripController(store: store, settings: own)

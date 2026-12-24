@@ -1,10 +1,11 @@
-import Charts
+import CoreLocation
 import PoloCore
 import SwiftUI
+import UIKit
 
 /// Waar je vanaf het tabblad Auto heen kunt.
 enum CarRoute: Hashable {
-    case carData, vehicle, maintenance, refuels, recalls, myCar
+    case carData, vehicle, maintenance, refuels, recalls, myCar, automation, backup
 
     static var initial: [CarRoute] {
         #if DEBUG
@@ -25,7 +26,12 @@ enum CarRoute: Hashable {
 /// Beginscherm: de auto, wat er nog in de tank zit en alle gegevens erover.
 struct CarScreen: View {
     @Environment(TripController.self) private var controller
+    @Environment(Settings.self) private var settings
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.openURL) private var openURL
     let open: (AppTab) -> Void
+    /// Opent een rit in het tabblad Ritten.
+    let openTrip: (UUID) -> Void
     let present: (RootSheet) -> Void
     @State private var path = CarRoute.initial
 
@@ -37,20 +43,21 @@ struct CarScreen: View {
                 VStack(alignment: .leading, spacing: 20) {
                     header
                     expiry(now)
+                    warning(now)
+                    setup
                     ActiveTripCard()
-                    CarView(photo: controller.carPhoto, isDriving: isDriving)
+                    CarView(photo: controller.carPhoto, isDriving: isDriving, maxHeight: 150)
                     FuelGauge(fuel: controller.fuelEstimate, tripRange: controller.active?.rangeKm, hasFactory: controller.car.factory != nil)
                     actions
-                    if controller.car.plate.isEmpty { setup }
+                    if let last = controller.trips.first { LastTripRow(trip: last) { openTrip(last.id) } }
                     figures(odometer, now)
-                    MonthsCard(trips: controller.trips) { open(.stats) }
-                    if let last = controller.trips.first { LastTripCard(trip: last) { open(.log) } }
+                    if !controller.portalFields.isEmpty { volkswagen }
                     more
                 }
                 .padding()
             }
             #if DEBUG
-            .defaultScrollAnchor(Demo.screen == "auto-onder" ? .bottom : .top)
+            .defaultScrollAnchor(Self.demoAnchor)
             #endif
             .background {
                 LinearGradient(colors: [.nightTop, .night], startPoint: .top, endPoint: .center).ignoresSafeArea()
@@ -66,10 +73,22 @@ struct CarScreen: View {
                 case .refuels: RefuelLog()
                 case .recalls: RecallScreen()
                 case .myCar: CarSettings(car: controller.car)
+                case .automation: AutomationGuide()
+                case .backup: BackupScreen()
                 }
             }
         }
     }
+
+    #if DEBUG
+    private static var demoAnchor: UnitPoint {
+        switch Demo.screen {
+        case "auto-onder", "auto-volkswagen": .bottom
+        case "auto-midden": .center
+        default: .top
+        }
+    }
+    #endif
 
     @ViewBuilder
     private func expiry(_ now: Date) -> some View {
@@ -80,6 +99,58 @@ struct CarScreen: View {
                 .font(.subheadline).foregroundStyle(Color.warning)
         }
     }
+
+    // MARK: - Waarschuwing en instellen
+
+    @ViewBuilder
+    private func warning(_ now: Date) -> some View {
+        let refused = controller.authorization == .denied || controller.authorization == .restricted
+        if let found = HomeWarning.current(locationRefused: refused, hasLocationAccess: controller.hasLocationAccess, isPrecise: controller.isPrecise,
+                                             lastStartShortcut: settings.lastStartShortcut, now: now, calendar: .current) {
+            Button {
+                if case .shortcutQuiet = found {
+                    path = [.automation]
+                } else if let url = URL(string: UIApplication.openSettingsURLString) {
+                    openURL(url)
+                }
+            } label: {
+                Label(found.text(now: now, calendar: .current), systemImage: "exclamationmark.triangle.fill")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Color.warning)
+                    .multilineTextAlignment(.leading)
+                    .card()
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    @ViewBuilder private var setup: some View {
+        let items = settings.hidesSetup ? [] : SetupItem.open(
+            lastStartShortcut: settings.lastStartShortcut, plate: controller.car.plate,
+            hasVehicleDetails: controller.vehicle.details(for: controller.car.plate) != nil, backupIsOn: controller.autoBackup.isOn)
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Text("Nog instellen").font(.headline).accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Button("Verberg") { settings.hidesSetup = true }
+                        .font(.subheadline)
+                        .frame(minHeight: 44)
+                        .accessibilityLabel("Verberg de kaart Nog instellen")
+                }
+                ForEach(items, id: \.self) { item in
+                    switch item {
+                    case .automaticTrips: row(.automation, "Ritten vanzelf laten vastleggen", "wand.and.sparkles")
+                    case .vehicle:
+                        row(.myCar, LicensePlate.isValid(controller.car.plate) ? "RDW-gegevens ophalen" : "Kenteken en RDW-gegevens", "car.side.fill")
+                    case .backup: row(.backup, "Automatische back-up aanzetten", "externaldrive")
+                    }
+                }
+            }
+            .card()
+        }
+    }
+
+    // MARK: - Auto en knoppen
 
     private var isDriving: Bool { controller.active.map { $0.pausedAt == nil } ?? false }
 
@@ -100,42 +171,41 @@ struct CarScreen: View {
     }
 
     private var actions: some View {
-        HStack(alignment: .top) {
+        // Bij heel grote letters staan de knoppen onder elkaar.
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top))
+        return layout {
             QuickAction(title: controller.active == nil ? "Start rit" : "Naar rit", symbol: "road.lanes", isPrimary: true) {
                 if controller.active == nil { present(.start) } else { controller.showsTrip = true }
             }
             QuickAction(title: "Getankt", symbol: "fuelpump.fill") { controller.showsRefuel = true }
-            QuickAction(title: "Autodata", symbol: "square.and.arrow.down") { path = [.carData] }
             QuickAction(title: "Op reis", symbol: "suitcase.fill") { present(.travel) }
         }
     }
 
-    private var setup: some View {
-        NavigationLink(value: CarRoute.myCar) {
-            Label {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Stel je auto in").font(.headline)
-                    Text("Vul je kenteken in voor de APK-datum, of kies een eigen foto.").font(.subheadline).foregroundStyle(Color.muted)
-                }
-                .multilineTextAlignment(.leading)
-            } icon: {
-                Image(systemName: "car.side.fill").font(.title2)
-            }
-            .card()
-        }
-    }
+    // MARK: - Tegels
 
     private func figures(_ odometer: Int?, _ now: Date) -> some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible())], spacing: 16) {
-            Tile(title: "Kilometerstand", value: odometer.map { Dutch.number(Double($0)) } ?? "–", caption: odometer == nil ? "Nog niet ingevuld" : "Schatting in km")
-            inspectionTile(now)
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 16), count: typeSize.isAccessibilitySize ? 1 : 2)
+        return LazyVGrid(columns: columns, spacing: 16) {
+            odometerTile(odometer, now)
             serviceTile(odometer, now)
+            inspectionTile(now)
             consumptionTile
             if let use = controller.personalUse { personalTile(use) }
             if controller.car.hasRecall {
                 carLink(.recalls) { Tile(title: "Terugroepactie", value: "Open", caption: "Volgens de RDW", status: .late) }
             }
         }
+    }
+
+    private func odometerTile(_ odometer: Int?, _ now: Date) -> some View {
+        let note = OdometerNote.text(trips: controller.trips, refuels: controller.refuels, car: controller.car,
+                                     active: controller.active?.trip, now: now, calendar: .current)
+        return Button { present(.dashboard) } label: {
+            Tile(title: "Kilometerstand", value: odometer.map { Dutch.number(Double($0)) } ?? "–", caption: note, captionLines: 2)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Vul de stand van je dashboard in")
     }
 
     private func inspectionTile(_ now: Date) -> some View {
@@ -151,12 +221,10 @@ struct CarScreen: View {
     }
 
     private func serviceTile(_ odometer: Int?, _ now: Date) -> some View {
-        let car = controller.car
-        let status = GarageReminders.serviceStatus(ServicePlan(car: car), odometer: odometer, now: now, calendar: .current)
-        let left = car.serviceKm.flatMap { service in odometer.map { service - $0 } }
-        let value: String = left.map { $0 < 0 ? "Nu nodig" : "\(Dutch.number(Double($0))) km" } ?? car.serviceDate.map { Dutch.day($0) } ?? "–"
-        let caption: String = car.serviceKm.map { "Bij \(Dutch.number(Double($0))) km" } ?? (car.serviceDate == nil ? "Nog niet ingevuld" : "Uiterlijk op")
-        return carLink(.maintenance) { Tile(title: "Volgende beurt", value: value, caption: caption, status: status) }
+        let next = ServiceSummary(ServicePlan(car: controller.car), odometer: odometer, now: now, calendar: .current)
+        return carLink(.maintenance) {
+            Tile(title: "Volgende beurt", value: next.value, caption: next.caption, status: next.status, captionLines: 2)
+        }
     }
 
     private var consumptionTile: some View {
@@ -169,8 +237,7 @@ struct CarScreen: View {
 
     private func personalTile(_ use: PersonalUse) -> some View {
         Button { open(.log) } label: {
-            Tile(title: "Privé dit jaar", value: "\(Dutch.number(use.wholeKm)) km", caption: "Van \(Dutch.number(use.limitKm)) km",
-                 status: use.status, statusText: use.statusText)
+            Tile(title: "Privé", value: use.leftText, caption: use.text, status: use.status, statusText: use.statusText)
         }
         .buttonStyle(.plain)
         .accessibilityHint("Opent je ritten")
@@ -181,15 +248,32 @@ struct CarScreen: View {
             .buttonStyle(.plain)
     }
 
+    // MARK: - Volkswagen en meer
+
+    private var volkswagen: some View {
+        let highlights = PortalHighlights(controller.portalFields)
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("Van Volkswagen").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+            ForEach(Array(highlights.warnings.enumerated()), id: \.offset) { _, item in
+                Label("Waarschuwing: \(item.title)", systemImage: "exclamationmark.triangle.fill")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Color.warning)
+            }
+            ForEach(Array(highlights.values.enumerated()), id: \.offset) { _, item in
+                LabeledContent(item.title, value: item.value).font(.subheadline)
+            }
+            Text(highlights.measured).font(.caption).foregroundStyle(Color.muted)
+            row(.carData, "Alle gegevens", "list.bullet")
+        }
+        .card()
+    }
+
     private var more: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Meer over je auto").font(.title2.bold()).accessibilityAddTraits(.isHeader).padding(.bottom, 8)
-            row(.carData, "Alle gegevens van Volkswagen", "square.and.arrow.down")
-            row(.vehicle, "Voertuigkaart", "car.side.fill")
             row(.maintenance, "Onderhoud", "wrench.and.screwdriver.fill")
             row(.refuels, "Tankbeurten", "fuelpump.fill")
-            row(.recalls, "Terugroepacties", "exclamationmark.arrow.circlepath")
-            row(.myCar, "Mijn auto", "gearshape.fill")
+            row(.vehicle, "Voertuig en terugroepacties", "car.side.fill")
+            row(.carData, "Gegevens van Volkswagen", "square.and.arrow.down")
         }
     }
 
@@ -228,17 +312,20 @@ private struct QuickAction: View {
     var isPrimary = false
     let action: () -> Void
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        let isLarge = typeSize.isAccessibilitySize
+        let layout = isLarge ? AnyLayout(HStackLayout(spacing: 14)) : AnyLayout(VStackLayout(spacing: 8))
         Button(action: action) {
-            VStack(spacing: 8) {
+            layout {
                 Image(systemName: symbol).font(.title3.weight(.semibold))
                     .foregroundStyle(isPrimary ? Color.night : Color.primary)
                     .frame(width: 58, height: 58)
                     .background(isPrimary ? Color.pilot : Color.primary.opacity(0.12), in: .circle)
-                Text(title).font(.footnote.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1).minimumScaleFactor(0.8)
+                Text(title).font(.footnote.weight(.medium)).foregroundStyle(Color.primary).lineLimit(isLarge ? nil : 1).minimumScaleFactor(0.8)
             }
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, alignment: isLarge ? .leading : .center)
             .opacity(isEnabled ? 1 : 0.4)
             .contentShape(.rect)
         }
@@ -269,7 +356,7 @@ private struct CountingNumber: View {
 
 private struct FuelGauge: View {
     let fuel: CarEstimate.Fuel?
-    /// Tijdens een rit gaat de zelf ingevulde actieradius voor.
+    /// Tijdens een rit gaat het zelf ingevulde bereik voor.
     let tripRange: Double?
     let hasFactory: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -291,8 +378,10 @@ private struct FuelGauge: View {
                      : "Noteer twee keer een volle tank met kilometerstand. Dan schat de app je bereik uit je eigen verbruik.")
                     .font(.subheadline).foregroundStyle(Color.muted)
             }
-            if tripRange == nil, let source = fuel?.sourceText() {
+            if let source = fuel?.sourceText() {
                 Text(source).font(.subheadline).foregroundStyle(Color.muted)
+            } else if tripRange != nil {
+                Text("Ingevuld van het dashboard, min gereden. Schatting.").font(.subheadline).foregroundStyle(Color.muted)
             }
             if fuel?.isFactory == true {
                 Text("Schatting volgens fabrieksopgave").font(.subheadline).foregroundStyle(Color.muted)
@@ -318,80 +407,32 @@ private struct FuelGauge: View {
     }
 }
 
-private struct CardTitle: View {
-    let title: String
-
-    var body: some View {
-        HStack {
-            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(Color.muted)
-            Spacer()
-            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Color.primary.opacity(0.5)).accessibilityHidden(true)
-        }
-    }
-}
-
-private struct MonthsCard: View {
-    let trips: [Trip]
-    let action: () -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var hasGrown = false
-
-    var body: some View {
-        let months = Statistics.recentMonths(trips, count: 6, now: Date(), calendar: .current)
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 12) {
-                CardTitle(title: "Deze maand gereden")
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    CountingNumber(value: months.last?.km ?? 0).font(.largeTitle.bold())
-                    Text("km").font(.title3.weight(.medium)).foregroundStyle(Color.muted)
-                }
-                Chart(months, id: \.start) { month in
-                    BarMark(x: .value("Maand", Self.name(month.start)), y: .value("Kilometers", hasGrown || reduceMotion ? month.km : 0), width: .ratio(0.55))
-                        .foregroundStyle(month.start == months.last?.start ? Color.pilot : Color.primary.opacity(0.28))
-                        .cornerRadius(4)
-                }
-                .chartYScale(domain: 0...max(1, months.map(\.km).max() ?? 1))
-                .chartYAxis(.hidden)
-                .chartXAxis { AxisMarks { _ in AxisValueLabel().foregroundStyle(Color.muted) } }
-                .frame(height: 110)
-                .accessibilityHidden(true)
-            }
-            .card()
-        }
-        .buttonStyle(.plain)
-        .onAppear { withAnimation(.spring(duration: 0.9, bounce: 0.2).delay(0.2)) { hasGrown = true } }
-    }
-
-    private static func name(_ date: Date) -> String { date.formatted(Date.FormatStyle(locale: Locale(identifier: "nl_NL")).month(.abbreviated)) }
-}
-
-private struct LastTripCard: View {
+/// De laatste rit in het kort. Een tik opent hem bij Ritten.
+private struct LastTripRow: View {
     @Environment(TripController.self) private var controller
     let trip: Trip
     let action: () -> Void
-    @State private var route: Route?
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 0) {
-                if let route, !route.isEmpty {
-                    RouteMap(trip: trip, route: route, refuels: [], isInteractive: false)
-                        .frame(height: 150).allowsHitTesting(false).accessibilityHidden(true)
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Laatste rit").font(.subheadline.weight(.medium)).foregroundStyle(Color.muted)
+                    Text("\(Dutch.relativeDay(trip.startedAt, now: Date(), calendar: .current)) · \(Dutch.times(trip.startedAt, trip.endedAt))")
+                        .font(.headline).monospacedDigit()
+                    Text("\(name(trip.start) ?? "Onbekend vertrek") → \(name(trip.end) ?? "onbekende aankomst")")
+                        .font(.subheadline).foregroundStyle(Color.muted).lineLimit(2)
                 }
-                VStack(alignment: .leading, spacing: 6) {
-                    CardTitle(title: "Laatste rit · \(Dutch.day(trip.startedAt))")
-                    Text("\(Dutch.number(trip.distanceKm)) km").font(.title.bold()).monospacedDigit()
-                    Text("\(Dutch.duration(trip.drivingSeconds(at: trip.endedAt ?? trip.startedAt))) rijden · \(trip.purpose.label)")
-                        .font(.subheadline).foregroundStyle(Color.muted)
-                }
-                .padding(16)
+                Spacer(minLength: 0)
+                Text("\(Dutch.number(trip.distanceKm)) km").font(.title3.bold()).monospacedDigit()
+                Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Color.primary.opacity(0.5)).accessibilityHidden(true)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.card)
-            .clipShape(.rect(cornerRadius: 20))
-            .contentShape(.rect(cornerRadius: 20))
+            .multilineTextAlignment(.leading)
+            .card()
         }
         .buttonStyle(.plain)
-        .task(id: trip.id) { route = await controller.route(of: trip.id) }
+        .accessibilityHint("Opent deze rit")
     }
+
+    private func name(_ place: Place?) -> String? { PlaceRules.label(place, in: controller.places) }
 }

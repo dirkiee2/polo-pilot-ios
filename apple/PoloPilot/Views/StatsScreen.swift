@@ -5,6 +5,7 @@ import SwiftUI
 /// Onderdeel van het tabblad Ritten, dus zonder eigen NavigationStack.
 struct StatsScreen: View {
     @Environment(TripController.self) private var controller
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var period = StatsPeriod.month
     @State private var offset = 0
     @State private var selected: Date?
@@ -55,14 +56,15 @@ struct StatsScreen: View {
     }
 
     private func grid(@ViewBuilder _ content: () -> some View) -> some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible())], spacing: 16, content: content)
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 16), count: typeSize.isAccessibilitySize ? 1 : 2)
+        return LazyVGrid(columns: columns, spacing: 16, content: content)
     }
 
     private func stepper(_ interval: DateInterval) -> some View {
         HStack {
             Button("Vorige periode", systemImage: "chevron.left") { offset -= 1 }
             Spacer()
-            Text(interval.start.formatted(title)).font(.headline)
+            Text(title(interval)).font(.headline)
             Spacer()
             Button("Volgende periode", systemImage: "chevron.right") { offset += 1 }.disabled(offset == 0)
         }
@@ -71,9 +73,15 @@ struct StatsScreen: View {
         .controlSize(.large)
     }
 
-    private var title: Date.FormatStyle {
+    private func title(_ interval: DateInterval) -> String {
         let style = Date.FormatStyle(locale: Locale(identifier: "nl_NL"), calendar: calendar)
-        return period == .month ? style.month(.wide).year() : style.year()
+        switch period {
+        case .week:
+            let last = calendar.date(byAdding: .day, value: -1, to: interval.end) ?? interval.end
+            return "\(Dutch.shortDay(interval.start, now: Date(), calendar: calendar)) t/m \(Dutch.shortDay(last, now: Date(), calendar: calendar))"
+        case .month: return interval.start.formatted(style.month(.wide).year())
+        case .year, .all: return interval.start.formatted(style.year())
+        }
     }
 
     private func distance(_ stats: Statistics, _ interval: DateInterval?) -> some View {
@@ -114,6 +122,7 @@ struct StatsScreen: View {
         }
         .chartXAxis {
             switch period {
+            case .week: AxisMarks(values: .stride(by: .day)) { _ in AxisValueLabel(format: .dateTime.weekday(.abbreviated), centered: true) }
             // Midden op de dag, anders zet Charts het label midden in de week.
             case .month: AxisMarks(values: noons(interval)) { _ in AxisValueLabel(format: .dateTime.day(), anchor: .top) }
             case .year: AxisMarks(values: .stride(by: .month)) { _ in AxisValueLabel(format: .dateTime.month(.narrow), centered: true) }
@@ -132,7 +141,7 @@ struct StatsScreen: View {
     private func caption(_ date: Date) -> String {
         let style = Date.FormatStyle(locale: Locale(identifier: "nl_NL"), calendar: calendar)
         return switch period {
-        case .month: date.formatted(style.weekday(.wide).day().month(.wide))
+        case .week, .month: date.formatted(style.weekday(.wide).day().month(.wide))
         case .year: date.formatted(style.month(.wide).year())
         case .all: date.formatted(style.year())
         }

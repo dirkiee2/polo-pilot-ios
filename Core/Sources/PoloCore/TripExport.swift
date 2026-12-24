@@ -5,6 +5,8 @@ public enum TripExport {
     static let header = [
         "Datum", "Vertrek", "Aankomst", "Beginstand", "Eindstand", "Vertrekadres", "Aankomstadres",
         "Soort", "Kilometers", "Bron kilometers", "Rijtijd (min)", "Pauze (min)", "Liters (schatting)", "Kosten (schatting)", "Notitie",
+        // Nieuwe kolommen altijd achteraan, zodat bestaande op hun plek blijven.
+        "Privé omgereden km",
     ]
 
     public static func csv(_ trips: [Trip], timeZone: TimeZone = .current) -> String {
@@ -26,6 +28,8 @@ public enum TripExport {
                 trip.liters.map { plain($0, 1) } ?? "",
                 trip.fuelCost.map { plain($0, 2) } ?? "",
                 trip.note,
+                // Alleen wat bij een zakelijke rit als privé telt, net als in het rapport.
+                trip.purpose == .business && trip.personalKm > 0 ? plain(trip.personalKm, 1) : "",
             ]
         }
         return document([header] + rows)

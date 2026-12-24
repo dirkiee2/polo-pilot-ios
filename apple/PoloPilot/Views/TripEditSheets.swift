@@ -123,12 +123,77 @@ struct AddTripSheet: View {
     }
 }
 
-/// Het menu in het ritdetail: samenvoegen met de vorige rit of splitsen.
+/// Vertrek en aankomst van een afgeronde rit verbeteren.
+struct TripTimesSheet: View {
+    @Environment(TripController.self) private var controller
+    @Environment(\.dismiss) private var dismiss
+    let trip: Trip
+    @State private var departure: Date
+    @State private var arrival: Date
+
+    init(trip: Trip) {
+        self.trip = trip
+        _departure = State(initialValue: trip.startedAt)
+        _arrival = State(initialValue: trip.endedAt ?? trip.startedAt)
+    }
+
+    var body: some View {
+        let problem = TripEditing.timeProblem(start: departure, end: arrival, now: Date())
+        NavigationStack {
+            Form {
+                Section {
+                    DatePicker("Vertrek", selection: $departure, in: ...Date())
+                    DatePicker("Aankomst", selection: $arrival, in: ...Date())
+                } footer: {
+                    footer(problem)
+                }
+            }
+            .navigationTitle("Tijden aanpassen")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Annuleer", role: .cancel) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Bewaar", action: save).disabled(problem != nil) }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    @ViewBuilder
+    private func footer(_ problem: TripEditing.TimeProblem?) -> some View {
+        switch problem {
+        case .arrivalNotAfterDeparture?: Text("De aankomst moet na het vertrek liggen.").foregroundStyle(Color.warning)
+        case .inFuture?: Text("De aankomst kan niet in de toekomst liggen.").foregroundStyle(Color.warning)
+        case nil:
+            if let other = overlapping {
+                Text("Let op: in deze tijd valt ook de rit van \(Dutch.day(other.startedAt)), \(Dutch.clock(other.startedAt)). Je kunt wel bewaren.")
+                    .foregroundStyle(Color.warning)
+            } else {
+                Text("Kilometers en standen blijven gelijk. Pauzes buiten de rit vervallen.")
+            }
+        }
+    }
+
+    private var overlapping: Trip? {
+        let all = controller.trips + (controller.active.map { [$0.trip] } ?? [])
+        return TripEditing.overlapping(trip.id, start: departure, end: arrival, in: all).first
+    }
+
+    private func save() {
+        // Zonder wijziging valt er niets te bewaren.
+        if departure == trip.startedAt, arrival == trip.endedAt { return dismiss() }
+        if controller.setTimes(trip.id, start: departure, end: arrival) { dismiss() }
+    }
+}
+
+/// Het menu in het ritdetail: samenvoegen met de vorige rit, splitsen of verwijderen.
 struct TripEditMenu: ViewModifier {
     @Environment(TripController.self) private var controller
     let trip: Trip
+    /// Bewaart eerst wat er nog in een veld staat.
+    var prepare: @MainActor () -> Void = {}
     @State private var showsSplit = false
     @State private var mergeWith: Trip?
+    @State private var confirmsDelete = false
 
     func body(content: Content) -> some View {
         content
@@ -139,10 +204,22 @@ struct TripEditMenu: ViewModifier {
             }
             .sheet(isPresented: $showsSplit) { SplitTripSheet(trip: trip) }
             .alert("Ritten samenvoegen?", isPresented: Binding(get: { mergeWith != nil }, set: { if !$0 { mergeWith = nil } }), presenting: mergeWith) { previous in
-                Button("Voeg samen") { Task { await controller.merge(previous, trip) } }
+                if previous.purpose == trip.purpose {
+                    Button("Voeg samen") { Task { await controller.merge(previous, trip) } }
+                } else {
+                    ForEach(TripPurpose.allCases, id: \.self) { purpose in
+                        Button(purpose.label) { Task { await controller.merge(previous, trip, purpose: purpose) } }
+                    }
+                }
                 Button("Annuleer", role: .cancel) {}
             } message: { previous in
                 Text(message(previous))
+            }
+            .alert("Rit verwijderen?", isPresented: $confirmsDelete) {
+                Button("Verwijder", role: .destructive) { controller.delete(trip) }
+                Button("Annuleer", role: .cancel) {}
+            } message: {
+                Text("Je kunt hem 30 dagen terughalen.")
             }
             #if DEBUG
             .task {
@@ -157,9 +234,19 @@ struct TripEditMenu: ViewModifier {
     private var menu: some View {
         Menu("Rit aanpassen", systemImage: "ellipsis") {
             if let previous {
-                Button("Voeg samen met vorige rit", systemImage: "arrow.triangle.merge") { mergeWith = previous }
+                Button("Voeg samen met vorige rit", systemImage: "arrow.triangle.merge") {
+                    prepare()
+                    mergeWith = previous
+                }
             }
-            Button("Splits deze rit", systemImage: "scissors") { showsSplit = true }
+            Button("Splits deze rit", systemImage: "scissors") {
+                prepare()
+                showsSplit = true
+            }
+            Button("Verwijder rit", systemImage: "trash", role: .destructive) {
+                prepare()
+                confirmsDelete = true
+            }
         }
     }
 
@@ -176,7 +263,9 @@ struct TripEditMenu: ViewModifier {
             "\(Dutch.day(trip.startedAt)), \(Dutch.clock(trip.startedAt)) tot \(Dutch.clock(trip.endedAt ?? trip.startedAt))"
         }
         let km = TripEditing.merge(previous, trip).map { Dutch.number($0.distanceKm, decimals: 1) } ?? "onbekend"
-        return "\(times(previous)) en \(times(trip)) worden één rit van \(km) km."
+        let text = "\(times(previous)) en \(times(trip)) worden één rit van \(km) km."
+        guard previous.purpose != trip.purpose else { return text }
+        return text + " De ene rit is privé, de andere zakelijk. Alle kilometers krijgen de soort die je kiest."
     }
 }
 
@@ -243,7 +332,9 @@ struct SplitTripSheet: View {
             } header: {
                 Text("Resultaat")
             } footer: {
-                Text("De kilometerstand op het knippunt is onbekend. Je kunt die daarna zelf invullen.")
+                Text(trip.odometerKm == nil
+                     ? "De kilometerstand op het knippunt is onbekend. Je kunt die daarna zelf invullen."
+                     : "De kilometers van de teller zijn naar de route verdeeld en dus per deel geschat. De stand op het knippunt is onbekend. Je kunt die daarna zelf invullen.")
             }
         } else if route != nil {
             Section { Text("Kies een tijd met aan beide kanten minstens een minuut rijden.") }

@@ -7,6 +7,8 @@ struct CarView: View {
     /// Eigen, uitgeknipte foto. Zonder foto staat de meegeleverde Polo er.
     let photo: UIImage?
     let isDriving: Bool
+    /// Op het beginscherm lager, zodat bereik en knoppen in beeld passen.
+    var maxHeight: CGFloat?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
@@ -16,13 +18,23 @@ struct CarView: View {
 
     private static let glow = Color(red: 0.45, green: 0.78, blue: 1.0)
 
+    /// In schermafdrukken staat de auto er meteen.
+    private static var isStill: Bool {
+        #if DEBUG
+        Demo.screen != nil
+        #else
+        false
+        #endif
+    }
+
     var body: some View {
         let picture = photo.map(Image.init(uiImage:)) ?? Image(.polo)
-        let isShown = hasArrived || reduceMotion
+        let isShown = hasArrived || reduceMotion || Self.isStill
         // Het hologram mengt licht bij (`plusLighter`) en valt op wit weg. Daarom staat de auto in licht op een donker podium.
         let onStage = colorScheme == .light
         VStack(spacing: 0) {
             car(picture)
+                .frame(maxHeight: maxHeight)
                 .rotation3DEffect(.degrees(tilt.x * 10), axis: (x: 0, y: 1, z: 0), perspective: 0.4)
                 .rotation3DEffect(.degrees(tilt.y * -4), axis: (x: 1, y: 0, z: 0), perspective: 0.4)
                 .background(alignment: .bottom) { floor }
@@ -62,7 +74,7 @@ struct CarView: View {
         picture.resizable().scaledToFit()
             .overlay {
                 if photo == nil {
-                    Image(.poloLicht).resizable().scaledToFit().blendMode(.plusLighter).opacity(lightsOn ? 1 : 0)
+                    Image(.poloLicht).resizable().scaledToFit().blendMode(.plusLighter).opacity(lightsOn || Self.isStill ? 1 : 0)
                 }
             }
             .overlay {

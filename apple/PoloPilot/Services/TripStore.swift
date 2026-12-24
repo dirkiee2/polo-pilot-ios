@@ -28,6 +28,12 @@ struct TripStore {
     func loadRefuels() throws -> [Refuel] { try load([Refuel].self, from: refuelsFile) ?? [] }
     func save(refuels: [Refuel]) throws { try write(refuels, to: refuelsFile) }
 
+    // Niet in de back-up: wat je verwijdert, gaat niet mee.
+    private var deletedFile: URL { folder.appending(path: "verwijderd.json") }
+
+    func loadDeleted() throws -> [DeletedTrip] { try load([DeletedTrip].self, from: deletedFile) ?? [] }
+    func save(deleted: [DeletedTrip]) throws { try write(deleted, to: deletedFile) }
+
     private var placesFile: URL { folder.appending(path: "plekken.json") }
 
     func loadPlaces() throws -> [KnownPlace] { try load([KnownPlace].self, from: placesFile) ?? [] }

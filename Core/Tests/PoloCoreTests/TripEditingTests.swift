@@ -90,8 +90,10 @@ private func point(_ seconds: TimeInterval, _ latitude: Double, starts: Bool = f
         whole.endOdometer = 104
         let parts = try #require(TripEditing.split(whole, at: t + 600, route: route))
         #expect(parts.first.id == whole.id && parts.second.id != whole.id)
-        #expect(parts.first.gpsMeters + parts.second.gpsMeters == whole.gpsMeters)
-        #expect(abs(parts.first.gpsMeters - 3000.2) < 1)
+        // Met beide standen wordt het totaal van de teller verdeeld, niet de GPS-meters.
+        #expect(parts.first.distanceKm + parts.second.distanceKm == 4)
+        #expect(abs(parts.first.gpsMeters - 3000) < 1)
+        #expect(parts.first.hasGap && parts.second.hasGap)
         #expect(parts.first.startOdometer == 100 && parts.first.endOdometer == nil)
         #expect(parts.second.startOdometer == nil && parts.second.endOdometer == 104)
         #expect(parts.first.end == Place(latitude: 52.03, longitude: 5) && parts.second.start == parts.first.end)
@@ -187,5 +189,127 @@ private func point(_ seconds: TimeInterval, _ latitude: Double, starts: Bool = f
         #expect(try JSONDecoder().decode(Trip.self, from: JSONEncoder().encode(manual)).isManual)
         let old = #"{"id":"00000000-0000-0000-0000-000000000001","startedAt":0,"gpsMeters":5}"#
         #expect(try !JSONDecoder().decode(Trip.self, from: Data(old.utf8)).isManual)
+    }
+}
+
+@Suite struct KeuzeBijSamenvoegen {
+    @Test func gekozenSoortGeldtVoorAlleKilometers() throws {
+        var a = trip(from: 0, to: 600, meters: 30_000)
+        var b = trip(from: 700, to: 900, meters: 1000)
+        b.purpose = .business
+        a.needsReview = true
+        #expect(TripEditing.merge(a, b)?.purpose == .personal)
+        let merged = try #require(TripEditing.merge(a, b, purpose: .business))
+        #expect(merged.purpose == .business && merged.businessKm == 31 && !merged.needsReview)
+        #expect(TripEditing.merge(a, b, purpose: .personal)?.personalKm == 31)
+    }
+
+    @Test func opnameGestoptHoortBijHetLaatsteDeel() throws {
+        var a = trip(from: 0, to: 1200, meters: 4000)
+        a.endMissing = true
+        let parts = try #require(TripEditing.split(a, at: t + 600, route: Route(points: [])))
+        #expect(parts.first.endMissing == nil && parts.second.endMissing == true)
+        #expect(TripEditing.merge(parts.first, parts.second)?.endMissing == true)
+    }
+
+    @Test func omgeredenKilometersGaanBijSplitsenNietVerloren() throws {
+        var whole = trip(from: 0, to: 1200, meters: 20_000)
+        whole.purpose = .business
+        whole.privateDetourKm = 15
+        let parts = try #require(TripEditing.split(whole, at: t + 600, route: Route(points: [])))
+        #expect(parts.first.personalKm == 10 && parts.second.personalKm == 5)
+    }
+}
+
+@Suite struct TijdenAanpassen {
+    private let now = t + 100_000
+
+    private func whole() -> Trip {
+        var whole = trip(from: 1000, to: 5000, meters: 40_000)
+        whole.startOdometer = 100
+        whole.endOdometer = 141
+        whole.breaks = [Break(start: t + 1100, end: t + 1300), Break(start: t + 2000, end: t + 2600),
+                        Break(start: t + 4500, end: t + 4900)]
+        whole.endMissing = true
+        return whole
+    }
+
+    @Test func aankomstNaVertrekEnNietInDeToekomst() {
+        #expect(TripEditing.timeProblem(start: t, end: t, now: now) == .arrivalNotAfterDeparture)
+        #expect(TripEditing.timeProblem(start: t, end: now + 1, now: now) == .inFuture)
+        #expect(TripEditing.timeProblem(start: t, end: now, now: now) == nil)
+        #expect(TripEditing.retimed(whole(), start: t + 2000, end: t + 1000, now: now) == nil)
+        var open = whole()
+        open.endedAt = nil
+        #expect(TripEditing.retimed(open, start: t, end: t + 10, now: now) == nil)
+    }
+
+    @Test func pauzesBuitenDeRitWordenIngekortOfVervallen() throws {
+        let result = try #require(TripEditing.retimed(whole(), start: t + 1400, end: t + 4600, now: now))
+        #expect(result.breaks == [Break(start: t + 2000, end: t + 2600), Break(start: t + 4500, end: t + 4600)])
+        #expect(result.startedAt == t + 1400 && result.endedAt == t + 4600)
+        #expect(result.distanceKm == 41 && result.startOdometer == 100 && result.endOdometer == 141 && result.gpsMeters == 40_000)
+        #expect(result.endMissing == nil)
+    }
+
+    @Test func alleenVertrekAanpassenLaatDeMeldingStaan() throws {
+        let result = try #require(TripEditing.retimed(whole(), start: t + 1200, end: t + 5000, now: now))
+        #expect(result.endMissing == true)
+        #expect(result.breaks.first == Break(start: t + 1200, end: t + 1300))
+    }
+
+    @Test func overlapNoemtDeAndereRitten() {
+        let own = whole(), earlier = trip(from: 0, to: 1000, meters: 1), later = trip(from: 5000, to: 6000, meters: 1)
+        #expect(TripEditing.overlapping(own.id, start: own.startedAt, end: t + 5000, in: [own, earlier, later]).isEmpty)
+        #expect(TripEditing.overlapping(own.id, start: t + 999, end: t + 5001, in: [later, own, earlier]) == [earlier, later])
+    }
+}
+
+@Suite struct Prullenbak {
+    @Test func dertigDagenBewaard() throws {
+        let deleted = DeletedTrip(trip: trip(from: 0, to: 600, meters: 1000), deletedAt: t)
+        #expect(deleted.daysLeft(now: t) == 30)
+        #expect(deleted.daysLeft(now: t + 18 * 86_400 + 1) == 12)
+        #expect(!deleted.isExpired(now: t + 30 * 86_400 - 1))
+        #expect(deleted.isExpired(now: t + 30 * 86_400))
+        #expect(try JSONDecoder().decode(DeletedTrip.self, from: JSONEncoder().encode(deleted)) == deleted)
+    }
+}
+
+@Suite struct EenWaarheid {
+    @Test func totalenVanEenWeekMetOmgeredenKilometersKomenOvereen() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Europe/Amsterdam"))
+        func drive(day: Double, km: Double, _ purpose: TripPurpose, detour: Double? = nil) -> Trip {
+            var result = trip(from: day * 86_400, to: day * 86_400 + 3600, meters: km * 1000)
+            result.purpose = purpose
+            result.privateDetourKm = detour
+            return result
+        }
+        // Ook meer omgereden dan de rit lang is: dan telt hooguit de rit.
+        let trips = [drive(day: 0, km: 40, .business, detour: 5.5), drive(day: 1, km: 12, .personal),
+                     drive(day: 2, km: 30, .business), drive(day: 3, km: 4, .business, detour: 9)]
+        let interval = try #require(calendar.dateInterval(of: .year, for: t))
+        let list = (business: trips.reduce(0) { $0 + $1.businessKm }, personal: trips.reduce(0) { $0 + $1.personalKm })
+        #expect(list.business == 64.5 && list.personal == 21.5)
+
+        let stats = Statistics(trips: trips, refuels: [], interval: interval, step: .month, calendar: calendar)
+        #expect(stats.businessKm == list.business && stats.personalKm == list.personal)
+        let report = TaxReport(trips: trips, vehicle: .init(brand: "", model: "", plate: ""), interval: interval)
+        #expect(report.businessKm == list.business && report.personalKm == list.personal)
+        let year = calendar.component(.year, from: t)
+        #expect(PersonalUse(trips: trips, year: year, calendar: calendar).km == list.personal)
+
+        let rows = TripExport.csv(trips).components(separatedBy: "\r\n").filter { !$0.isEmpty }.map { $0.components(separatedBy: ";") }
+        let header = try #require(rows.first)
+        #expect(header.last == "Privé omgereden km")
+        let kind = try #require(header.firstIndex(of: "Soort")), distance = try #require(header.firstIndex(of: "Kilometers"))
+        func number(_ text: String) -> Double { Double(text.replacingOccurrences(of: ",", with: ".")) ?? 0 }
+        var business = 0.0, personal = 0.0
+        for row in rows.dropFirst() {
+            let km = number(row[distance]), detour = number(row[header.count - 1])
+            if row[kind] == "Zakelijk" { business += km - detour; personal += detour } else { personal += km }
+        }
+        #expect(business == list.business && personal == list.personal)
     }
 }

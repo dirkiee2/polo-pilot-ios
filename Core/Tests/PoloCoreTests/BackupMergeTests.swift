@@ -65,6 +65,60 @@ private func car(_ name: String) -> Car {
         #expect(result.newTrips == 0 && result.alreadyPresent == 5)
     }
 
+    @Test func alleenEenKentekenIngevuldVultDeRestAan() {
+        var saved = Car()
+        saved.plate = "polo26"
+        saved.name = "Uit kopie"
+        saved.tankLiters = 45
+        saved.serviceKm = 60_000
+        saved.isCompanyCar = true
+        saved.odometerReading = 48_000
+        saved.odometerReadAt = t
+        saved.factoryConsumption = 5.4
+        saved.factoryPlate = "POLO26"
+        var copy = backup(trips: [])
+        copy.car = saved
+        var mine = Car()
+        mine.plate = "PO-LO-26"
+        let result = copy.restore(into: [], refuels: [], car: mine, existingRoutes: [])
+        var expected = saved
+        expected.plate = "PO-LO-26"
+        #expect(result.car == expected)
+        #expect(result.car.factory != nil)
+    }
+
+    @Test func backupVanEenAndereAutoVultDezeNietAan() {
+        var saved = Car(), mine = Car()
+        saved.plate = "OU-DE-01"
+        saved.tankLiters = 45
+        saved.odometerReading = 48_000
+        saved.odometerReadAt = t
+        mine.plate = "PO-LO-26"
+        var copy = backup(trips: [])
+        copy.car = saved
+        #expect(copy.restore(into: [], refuels: [], car: mine, existingRoutes: []).car == mine)
+        // Zonder eigen kenteken is het wel jouw auto.
+        #expect(copy.restore(into: [], refuels: [], car: Car(), existingRoutes: []).car == saved)
+    }
+
+    @Test func nieuwsteMetingWintAlsGroep() {
+        var mine = Car(), saved = Car()
+        mine.odometerReading = 50_000
+        mine.odometerReadAt = t + 100
+        mine.portalFuelPercent = 20
+        mine.portalFuelReadAt = t
+        saved.odometerReading = 48_000
+        saved.odometerReadAt = t
+        saved.portalFuelPercent = 80
+        saved.portalRangeKm = 500
+        saved.portalFuelReadAt = t + 100
+        var copy = backup(trips: [])
+        copy.car = saved
+        let result = copy.restore(into: [], refuels: [], car: mine, existingRoutes: []).car
+        #expect(result.odometerReading == 50_000 && result.odometerReadAt == t + 100)
+        #expect(result.portalFuelPercent == 80 && result.portalRangeKm == 500 && result.portalFuelReadAt == t + 100)
+    }
+
     @Test func plekkenKomenErbijEnDieOpHetToestelWinnen() {
         let mine = KnownPlace(name: "Van mij", latitude: 52, longitude: 5)
         var old = mine

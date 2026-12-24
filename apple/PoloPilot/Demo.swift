@@ -13,6 +13,9 @@ enum Demo {
         guard let screen else { return }
         // Altijd zetten: de instelling blijft anders staan voor de volgende schermafdruk.
         controller.settings.theme = argument?.hasSuffix("-licht") == true ? .light : .dark
+        let isNew = screen == "auto-instellen" || screen == "auto-leeg"
+        controller.settings.hidesSetup = !isNew
+        controller.settings.lastStartShortcut = isNew ? nil : Date().addingTimeInterval(-3600)
         if screen == "rijden" {
             // Een echte rit met gesimuleerde GPS, om opname op de achtergrond te controleren.
             controller.discard()
@@ -27,6 +30,7 @@ enum Demo {
         var car = Car()
         // Klinkers komen niet voor op Nederlandse kentekens, dus dit is van niemand.
         car.plate = "PO-LO-26"
+        if screen == "auto-instellen" { car.plate = "" }
         car.inspectionDue = now.addingTimeInterval(400 * 86_400)
         car.serviceKm = 60_000
         car.serviceDate = now.addingTimeInterval(24 * 86_400)
@@ -39,7 +43,8 @@ enum Demo {
             car.availableFrom = now.addingTimeInterval(-500 * 86_400)
             (car.isCompanyCar, car.tracksPersonalLimit) = (true, true)
         }
-        if screen == "auto-volkswagen" {
+        let showsVolkswagen = screen == "auto-volkswagen" || screen == "auto-midden"
+        if showsVolkswagen {
             car.portalFuelPercent = 62
             car.portalRangeKm = 480
             car.portalFuelReadAt = now.addingTimeInterval(-7200)
@@ -48,7 +53,7 @@ enum Demo {
         if screen == "getankt" { controller.showsRefuel = true }
         controller.garage.loadDemo(garage(now: now))
         controller.vehicle.loadDemo(vehicle(now: now))
-        controller.loadDemo(portalFields: screen == "autodata" ? portalFields(now: now) : [])
+        controller.loadDemo(portalFields: screen == "autodata" || showsVolkswagen ? portalFields(now: now) : [])
         // Alleen in het geheugen, zodat de andere schermen van een vorige start niets overhouden.
         let showsPlaces = screen == "plekken" || screen == "nakijken"
         var all = trips(now: now) + (showsPlaces ? placeTrips(now: now) : [])
@@ -62,6 +67,8 @@ enum Demo {
         if isLease { all = leaseTrips(now: now) }
         controller.loadDemo(active: active, trips: all.sorted { $0.startedAt > $1.startedAt }, refuels: refuels(now: now),
                             route: route(now: now), places: showsPlaces ? places : [])
+        // Echt verwijderen, zodat het scherm Onlangs verwijderd iets toont.
+        if screen == "verwijderd", let trip = controller.trips.last { controller.delete(trip) }
     }
 
     static func trip(now: Date, low: Bool) -> ActiveTrip {
@@ -160,7 +167,7 @@ enum Demo {
             ("maintenance_interval_distance_until_oil_change", "-1200"), ("maintenance_interval__time_until_oil_change", "-40"),
             ("short_term.average_fuel_consumption", "5.4"), ("long_term.average_fuel_consumption", "5.8"),
             ("short_term.average_speed", "64"), ("short_term.distance", "212"), ("driving_mode_state", "normal"),
-            ("oil_level_warning", "false"), ("washer_fluid_warning", "false"), ("tyre_pressure_warning", "false"),
+            ("oil_level_warning", "false"), ("washer_fluid_warning", "true"), ("tyre_pressure_warning", "false"),
             ("door_lock_status.front_left", "locked"), ("door_open_status.front_left", "false"), ("window_open_status.front_left", "false"),
             ("trunk_open_status", "false"), ("parking_brake_state", "true"), ("parking_light_state", "off"),
             ("outside_temperature", "7.5"), ("report_reason", "ignition_off"),
@@ -235,6 +242,8 @@ enum Demo {
             trip.start = drive.from
             trip.end = drive.to
             trip.needsReview = drive.review
+            // Eén rit waarvan de opname onderweg stopte.
+            if drive.hoursAgo == 27 { trip.endMissing = true }
             return trip
         }
     }
