@@ -45,9 +45,7 @@ private func layoutSettings() -> Settings { Settings(defaults: UserDefaults(suit
         #expect(Settings(defaults: defaults).hidesSetup)
     }
 
-    /// Trek je de pagina omlaag, dan zakt de grote titel. De schakelaar eronder moet dan meebewegen.
-    @Test(arguments: [LogSection.trips, .stats])
-    func titelSchuiftNietOverDeSchakelaar(section: LogSection) async throws {
+    private func show(_ section: LogSection) async throws -> (window: UIWindow, picker: UISegmentedControl) {
         let controller = TripController(store: layoutStore(), settings: layoutSettings())
         for hours in 1...30 { controller.add(openTrip(hoursAgo: Double(hours) * 30)) }
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
@@ -55,11 +53,25 @@ private func layoutSettings() -> Settings { Settings(defaults: UserDefaults(suit
         window.rootViewController = UIHostingController(
             rootView: LogScreen(section: .constant(section), requestedTrip: .constant(nil)).environment(controller))
         window.isHidden = false
-        defer { window.isHidden = true }
         try await Task.sleep(for: .seconds(2))
         window.layoutIfNeeded()
+        return (window, try #require(window.all(UISegmentedControl.self).first { $0.titleForSegment(at: 0) == "Ritten" }))
+    }
 
-        let picker = try #require(window.all(UISegmentedControl.self).first { $0.titleForSegment(at: 0) == "Ritten" })
+    @Test func schakelaarStaatOpBeideDelenEvenHoog() async throws {
+        let trips = try await show(.trips), stats = try await show(.stats)
+        defer { (trips.window.isHidden, stats.window.isHidden) = (true, true) }
+        let first = trips.picker.convert(trips.picker.bounds, to: trips.window)
+        let second = stats.picker.convert(stats.picker.bounds, to: stats.window)
+        #expect(abs(first.minY - second.minY) <= 1, "Ritten \(first), Statistiek \(second)")
+        #expect(abs(first.minX - second.minX) <= 1 && abs(first.width - second.width) <= 1, "Ritten \(first), Statistiek \(second)")
+    }
+
+    /// Trek je de pagina omlaag, dan zakt de grote titel. De schakelaar eronder moet dan meebewegen.
+    @Test(arguments: [LogSection.trips, .stats])
+    func titelSchuiftNietOverDeSchakelaar(section: LogSection) async throws {
+        let (window, picker) = try await show(section)
+        defer { window.isHidden = true }
         let scroll = try #require(window.all(UIScrollView.self).max { $0.bounds.height * $0.bounds.width < $1.bounds.height * $1.bounds.width })
         let top = -scroll.adjustedContentInset.top
         func titleFrame() throws -> CGRect {
