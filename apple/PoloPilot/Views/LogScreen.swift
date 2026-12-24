@@ -192,10 +192,15 @@ struct LogScreen: View {
         return Section {
             LabeledContent("Deze week", value: "\(Dutch.number(week.km)) km")
             if let use = controller.personalUse {
-                LabeledContent("Privé") {
-                    Label(use.status == .late ? use.leftText : "\(use.leftText) van \(Dutch.number(use.limitKm)) km",
-                          systemImage: use.status == .good ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                        .foregroundStyle(use.status == .good ? Color.muted : use.status == .soon ? Color.warning : Color.late)
+                // Geen `Label` in een `LabeledContent`: die rij werd in de lijst vele malen te hoog.
+                HStack(spacing: 6) {
+                    Text("Privé")
+                    Spacer(minLength: 8)
+                    Group {
+                        Image(systemName: use.status == .good ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").accessibilityHidden(true)
+                        Text(use.status == .late ? use.leftText : "\(use.leftText) van \(Dutch.number(use.limitKm)) km")
+                    }
+                    .foregroundStyle(use.status == .good ? Color.muted : use.status == .soon ? Color.warning : Color.late)
                 }
                 .accessibilityElement(children: .combine)
             } else {

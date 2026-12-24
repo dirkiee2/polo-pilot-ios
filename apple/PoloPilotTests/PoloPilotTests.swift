@@ -1047,7 +1047,9 @@ private func portalZip(_ files: [(name: String, content: String, method: Int)]) 
 
         let filled = Date().addingTimeInterval(-60)
         controller.save(Refuel(date: filled, liters: 20))
-        #expect(controller.fuelEstimate?.measuredAt == nil)
+        // De meting telt niet meer mee: de schatting begint bij de volle tank.
+        #expect(controller.fuelEstimate?.source == .fullTank)
+        #expect(controller.fuelEstimate?.measuredAt == filled)
         #expect(controller.adoptFuel(.init(percent: 60, rangeKm: 450, readAt: measured)) == .refuelled(at: filled))
     }
 

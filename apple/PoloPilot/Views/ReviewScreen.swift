@@ -27,17 +27,19 @@ struct ReviewScreen: View {
                             .pickerStyle(.segmented)
                         }
                     }
-                    Section {
-                        Button {
-                            confirm(open)
-                        } label: {
-                            Text("Alles klopt").font(.headline).foregroundStyle(Color.night).frame(maxWidth: .infinity, minHeight: 44)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .listRowBackground(Color.clear)
-                    }
                 }
                 .scrollContentBackground(.hidden)
+                // Altijd in beeld, ook bij een lange lijst.
+                .safeAreaBar(edge: .bottom) {
+                    Button {
+                        confirm(open)
+                    } label: {
+                        Text("Alles klopt").font(.headline).foregroundStyle(Color.night).frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .padding(.horizontal)
+                    .padding(.bottom, 8)
+                }
             }
         }
         .background(Color.night)

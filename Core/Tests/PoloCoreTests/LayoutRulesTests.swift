@@ -176,7 +176,9 @@ private func trip(_ start: Date, km: Double = 10, review: Bool = false) -> Trip 
                                      field("door_open_status.front_left", "true"), field("window_open_status.front_left", "false"),
                                      field("long_term.average_fuel_consumption", "5.8"), field("driving_mode_state", "normal"),
                                      field("maintenance_interval_distance_until_inspection", "-11400")], timeZone: zone)
-        #expect(card.warnings.map(\.title) == ["Washer fluid warning"])
+        #expect(card.warnings.map(\.title) == ["Ruitenvloeistof"])
+        // Een onbekende waarschuwing houdt de naam van Volkswagen.
+        #expect(PortalHighlights.warningTitle("coolant_warning") == "Coolant warning")
         #expect(card.warnings.map(\.value) == ["Ja"])
         #expect(card.values.map(\.title) == ["Door open status front left", "Inspectie, kilometers", "Gemiddeld verbruik, lange termijn"])
         // Geen eenheid bij het verbruik: die is niet zeker.

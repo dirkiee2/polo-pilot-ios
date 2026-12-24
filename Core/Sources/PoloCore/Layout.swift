@@ -177,7 +177,7 @@ public struct PortalHighlights: Equatable, Sendable {
         func item(_ field: PortalField, _ title: String) -> Item { Item(title: title, value: PortalData.display(field, miles: miles)) }
 
         for field in sorted where PortalData.group(field.name) == .warnings && field.value.lowercased() == "true" {
-            warnings.append(item(field, PortalData.title(field.name)))
+            warnings.append(item(field, Self.warningTitle(field.name)))
             used.append(field)
         }
 
@@ -208,6 +208,18 @@ public struct PortalHighlights: Equatable, Sendable {
         } else {
             measured = "Meetmoment onbekend"
         }
+    }
+}
+
+extension PortalHighlights {
+    /// Alleen woorden die maar één ding kunnen betekenen. De rest houdt de veldnaam van Volkswagen.
+    static func warningTitle(_ name: String) -> String {
+        let words = PortalData.words(name)
+        func has(_ all: String...) -> Bool { all.allSatisfy(words.contains) }
+        if has("washer", "fluid") { return "Ruitenvloeistof" }
+        if has("oil", "level") { return "Oliepeil" }
+        if has("tyre", "pressure") || has("tire", "pressure") { return "Bandenspanning" }
+        return PortalData.title(name)
     }
 }
 
