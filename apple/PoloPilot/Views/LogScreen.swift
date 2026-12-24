@@ -89,14 +89,12 @@ struct LogScreen: View {
         return List {
             Section {
                 LogHeader(section: $section)
-                    .padding(.bottom, 8)
-                    // Een rij is minstens zo hoog. Zonder dit staat de schakelaar in het midden en verspringt hij bij het wisselen.
-                    .frame(minHeight: 54, alignment: .top)
+                    .padding(.bottom, 12)
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             }
-            .listSectionSpacing(0)
+            .listSectionSpacing(4)
             reviewRow
             if issueCount > 0 {
                 NavigationLink(value: LogRoute.check) {
@@ -278,6 +276,9 @@ struct LogHeader: View {
             }
             .pickerStyle(.segmented)
         }
+        // De lijst snijdt de hoeken van een rij rond af. Met deze ruimte blijft de schakelaar heel,
+        // en staat hij bij Ritten en Statistiek even hoog.
+        .padding(.top, 12)
     }
 }
 
