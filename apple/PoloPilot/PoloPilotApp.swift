@@ -7,6 +7,7 @@ struct PoloPilotApp: App {
     @Environment(\.scenePhase) private var phase
     @State private var controller: TripController
     @State private var fuel = FuelService()
+    @State private var portal = PortalConnection()
 
     init() {
         let controller = TripController()
@@ -31,13 +32,22 @@ struct PoloPilotApp: App {
                 .environment(controller.settings)
                 .environment(controller.garage)
                 .environment(fuel)
+                .environment(portal)
+                #if DEBUG
+                .onAppear { if Demo.screen == "autodata-verbonden" { portal.loadDemo(now: Date()) } }
+                #endif
                 .environment(\.locale, Locale(identifier: "nl_NL"))
                 .modifier(ThemeModifier(settings: controller.settings))
                 .tint(.pilot)
         }
         .onChange(of: phase) { _, new in
             switch new {
-            case .active: controller.becameActive()
+            case .active:
+                controller.becameActive()
+                #if DEBUG
+                if Demo.screen != nil { return }
+                #endif
+                Task { await portal.refresh(into: controller, automatic: true) }
             case .background: controller.enteredBackground()
             default: break
             }

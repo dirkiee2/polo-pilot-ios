@@ -140,6 +140,11 @@ Uit een proefweek op papier: een week ritten, tanken en invoeren, met de code er
 - [ ] **In de auto te proeven:** of de klok bij stilstand doorloopt op een vergrendelde iPhone. Zo niet, dan kan een gewone vergeten
   rit ten onrechte *Einde niet opgenomen* tonen.
 
+## Fase 9: Volkswagen-gegevens vanzelf
+- [x] **Proef:** inloggen bij Volkswagen in de app, nieuwe bestanden ophalen bij het openen en met *Ververs*.
+- [ ] **Op de iPhone te proeven:** lukt het inloggen, en hoe lang blijft de sessie werken?
+- [ ] **Daarna:** ophalen tijdens en na een rit, als de sessie lang genoeg blijft werken.
+
 De fasen hierboven beschrijven wat toen is gebouwd, niet wat er nu in de app zit.
 
 ---

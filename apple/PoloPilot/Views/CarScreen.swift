@@ -10,7 +10,7 @@ enum CarRoute: Hashable {
     static var initial: [CarRoute] {
         #if DEBUG
         switch Demo.screen {
-        case "autodata": return [.carData]
+        case "autodata", "autodata-verbonden": return [.carData]
         case "voertuig": return [.vehicle]
         case "onderhoud": return [.maintenance]
         case "tankbeurten": return [.refuels]

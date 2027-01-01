@@ -52,7 +52,7 @@ enum Demo {
         if screen == "getankt" { controller.showsRefuel = true }
         controller.garage.loadDemo(garage(now: now))
         controller.vehicle.loadDemo(vehicle(now: now))
-        controller.loadDemo(portalFields: screen == "autodata" || showsVolkswagen ? portalFields(now: now) : [])
+        controller.loadDemo(portalFields: screen.hasPrefix("autodata") || showsVolkswagen ? portalFields(now: now) : [])
         // Alleen in het geheugen, zodat de andere schermen van een vorige start niets overhouden.
         let showsPlaces = screen == "plekken" || screen == "nakijken"
         var all = trips(now: now) + (showsPlaces ? placeTrips(now: now) : [])

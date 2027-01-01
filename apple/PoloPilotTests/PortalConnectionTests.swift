@@ -1,0 +1,185 @@
+import Foundation
+import PoloCore
+import Testing
+@testable import PoloPilot
+
+/// Een nagebootst portaal. Er gaat in deze tests niets naar internet en alle nummers zijn verzonnen.
+private actor FakePortal {
+    struct Answer { var status = 200, headers = ["Content-Type": "application/json"], body = Data() }
+
+    private(set) var requests: [URLRequest] = []
+    private var answers: [String: Answer] = [:]
+    private var isOffline = false
+
+    func set(_ part: String, _ answer: Answer) { answers[part] = answer }
+    func set(_ part: String, _ json: String) { answers[part] = Answer(body: Data(json.utf8)) }
+    func goOffline() { isOffline = true }
+    func count(_ part: String) -> Int { requests.filter { $0.url?.path().hasSuffix(part) == true }.count }
+
+    func answer(_ request: URLRequest) throws -> (Data, HTTPURLResponse) {
+        requests.append(request)
+        guard !isOffline, let url = request.url else { throw URLError(.notConnectedToInternet) }
+        let file = request.value(forHTTPHeaderField: "filename")
+        let key = file ?? answers.keys.first { url.path().hasSuffix($0) } ?? ""
+        let answer = answers[key] ?? Answer(status: 404)
+        return (answer.body, HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: nil, headerFields: answer.headers)!)
+    }
+}
+
+@MainActor private final class MemoryVault {
+    var data: Data?
+}
+
+@MainActor
+@Suite struct PortalConnectionTests {
+    private let vin = "VERZNNENVAN000001"
+    private let portal = FakePortal()
+    private let memory = MemoryVault()
+    private let defaults = UserDefaults(suiteName: UUID().uuidString)!
+    private let controller: TripController
+
+    init() {
+        controller = TripController(store: TripStore(folder: URL.temporaryDirectory.appending(path: UUID().uuidString)),
+                                    settings: Settings(defaults: UserDefaults(suiteName: UUID().uuidString)!))
+    }
+
+    private func connection() -> PortalConnection {
+        let portal = portal, memory = memory
+        return PortalConnection(defaults: defaults, vault: .init(load: { memory.data }, save: { memory.data = $0 }),
+                                transport: { try await portal.answer($0) })
+    }
+
+    private func signedIn() -> PortalConnection {
+        let connection = connection()
+        connection.signIn([.init(name: "access_token", value: "geheim"), .init(name: "taal", value: "nl")])
+        return connection
+    }
+
+    private func name(_ stamp: String) -> String { "\(stamp)_\(vin).zip" }
+
+    private func addFile(_ stamp: String, mileage: Int, time: String) async throws {
+        let json = "{\"vin\":\"\(vin)\",\"Data\":[{\"dataFieldName\":\"mileage\",\"value\":\"\(mileage)\",\"timestampUtc\":\"\(time)\"}]}"
+        await portal.set(name(stamp), .init(headers: ["Content-Type": "application/zip"], body: try portalZip([("a.json", json, 8)])))
+    }
+
+    private func list(_ stamps: [String]) async {
+        await portal.set("/vehicles", "[{\"vin\":\"\(vin)\"}]")
+        await portal.set("/metadata/partial", "{\"Identifier\":\"aanvraag-1\"}")
+        await portal.set("/list", "[\(stamps.map { "{\"name\":\"\(name($0))\",\"size\":9}" }.joined(separator: ","))]")
+    }
+
+    private func prepare() async throws {
+        await list(["20261210101500", "20261210100000"])
+        try await addFile("20261210100000", mileage: 48_000, time: "2026-12-10T10:00:00Z")
+        try await addFile("20261210101500", mileage: 48_012, time: "2026-12-10T10:15:00Z")
+    }
+
+    @Test func haaltNieuweBestandenOpEnLeestZeEenKeer() async throws {
+        try await prepare()
+        let connection = signedIn()
+        let update = await connection.refresh(into: controller, automatic: false)
+        #expect(update?.outcome?.odometer == .adopted && update?.result.total == 2)
+        #expect(controller.car.odometerReading == 48_012)
+        #expect(connection.message == nil && connection.lastChecked != nil && !connection.isBusy)
+
+        let requests = await portal.requests
+        #expect(requests.allSatisfy { $0.url?.host() == PortalAccess.host && $0.value(forHTTPHeaderField: "Cookie") == "access_token=geheim; taal=nl" })
+        #expect(requests.last?.value(forHTTPHeaderField: "type") == "partial")
+        #expect(requests.compactMap { $0.value(forHTTPHeaderField: "filename") } == [name("20261210100000"), name("20261210101500")])
+
+        // Ook na een herstart worden dezelfde bestanden niet opnieuw opgehaald.
+        let restarted = self.connection()
+        #expect(await restarted.refresh(into: controller, automatic: false) == nil)
+        #expect(restarted.message?.contains("niets nieuws") == true)
+        #expect(await portal.count("/download") == 2)
+        restarted.forgetFiles()
+        #expect(await restarted.refresh(into: controller, automatic: false)?.result.total == 2)
+    }
+
+    @Test func bewaartGeenChassisnummer() async throws {
+        try await prepare()
+        await signedIn().refresh(into: controller, automatic: false)
+        #expect(!defaults.dictionaryRepresentation().values.contains { "\($0)".contains(vin) })
+        #expect(memory.data.map { String(decoding: $0, as: UTF8.self).contains(vin) } == false)
+    }
+
+    @Test func vanzelfHooguitElkKwartier() async throws {
+        try await prepare()
+        let connection = signedIn()
+        await connection.refresh(into: controller, automatic: true)
+        await connection.refresh(into: controller, automatic: true)
+        #expect(await portal.count("/vehicles") == 1)
+        await connection.refresh(into: controller, automatic: false)
+        #expect(await portal.count("/vehicles") == 2)
+    }
+
+    @Test(arguments: [401, 403, 302, 200])
+    func uitgelogdDoorVolkswagen(status: Int) async throws {
+        try await prepare()
+        // Met 200 en een webpagina is het de inlogpagina.
+        await portal.set("/vehicles", .init(status: status, headers: ["Content-Type": "text/html;charset=utf-8"], body: Data("<html>".utf8)))
+        let connection = signedIn()
+        #expect(await connection.refresh(into: controller, automatic: true) == nil)
+        #expect(connection.session == nil && connection.endedSession != nil && memory.data == nil)
+        #expect(self.connection().endedSession != nil)
+        connection.signIn([.init(name: "access_token", value: "nieuw")])
+        #expect(connection.endedSession == nil && self.connection().session?.isValid(at: Date()) == true)
+    }
+
+    @Test func wachtAlsVolkswagenDaaromVraagt() async throws {
+        try await prepare()
+        await portal.set("/list", .init(status: 429, headers: ["Retry-After": "600"]))
+        let connection = signedIn()
+        await connection.refresh(into: controller, automatic: false)
+        #expect(connection.session != nil && connection.message?.contains("wachten") == true)
+        await connection.refresh(into: controller, automatic: false)
+        #expect(await portal.count("/vehicles") == 1)
+    }
+
+    @Test func stoptHetHalverwegeDanGaatNietsVerloren() async throws {
+        try await prepare()
+        await portal.set(name("20261210101500"), .init(status: 429))
+        let connection = signedIn()
+        let update = await connection.refresh(into: controller, automatic: false)
+        #expect(update?.result.total == 1 && controller.car.odometerReading == 48_000)
+        #expect(connection.message?.contains("wachten") == true)
+
+        try await addFile("20261210101500", mileage: 48_012, time: "2026-12-10T10:15:00Z")
+        #expect(await self.connection().refresh(into: controller, automatic: false)?.result.total == 1)
+        #expect(controller.car.odometerReading == 48_012)
+    }
+
+    @Test func zonderInternetBlijfJeIngelogd() async {
+        await portal.goOffline()
+        let connection = signedIn()
+        await connection.refresh(into: controller, automatic: true)
+        #expect(connection.session != nil && connection.message == nil && connection.lastChecked == nil)
+        await connection.refresh(into: controller, automatic: false)
+        #expect(connection.message?.contains("niet bereikbaar") == true)
+    }
+
+    @Test func zegtWatErOntbreekt() async {
+        let connection = signedIn()
+        await portal.set("/vehicles", "[]")
+        await connection.refresh(into: controller, automatic: false)
+        #expect(connection.message?.contains("geen auto") == true)
+        await portal.set("/vehicles", "[{\"vin\":\"\(vin)\"}]")
+        await connection.refresh(into: controller, automatic: false)
+        #expect(connection.message?.contains("geen aanvraag") == true)
+        await portal.set("/metadata/partial", "{\"Identifier\":\"aanvraag-1\"}")
+        await connection.refresh(into: controller, automatic: false)
+        #expect(connection.message?.contains("nog geen bestanden") == true)
+    }
+
+    @Test func verlengdeSessieWordtBewaardEnUitloggenWistAlles() async throws {
+        try await prepare()
+        await portal.set("/vehicles", .init(headers: ["Content-Type": "application/json", "Set-Cookie": "access_token=langer; Path=/; Secure"],
+                                            body: Data("[{\"vin\":\"\(vin)\"}]".utf8)))
+        let connection = signedIn()
+        await connection.refresh(into: controller, automatic: false)
+        #expect(self.connection().session?.cookies.first { $0.name == "access_token" }?.value == "langer")
+        connection.signOut()
+        #expect(connection.session == nil && connection.endedSession == nil && memory.data == nil)
+        #expect(await connection.refresh(into: controller, automatic: false) == nil)
+    }
+}

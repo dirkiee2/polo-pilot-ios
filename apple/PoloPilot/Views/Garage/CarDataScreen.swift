@@ -2,9 +2,11 @@ import PoloCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Proef: gegevens van de auto uit ZIP-bestanden van het EU Data Act-portaal. De app vraagt nooit om je wachtwoord.
+/// Proef: gegevens van de auto van het EU Data Act-portaal, zelf opgehaald of uit een ZIP. De app bewaart je wachtwoord nooit.
 struct CarDataScreen: View {
     @Environment(TripController.self) private var controller
+    @Environment(PortalConnection.self) private var portal
+    @State private var isSigningIn = false
     @State private var result: PortalImport.Result?
     @State private var isImporting = false
     @State private var isReading = false
@@ -20,7 +22,9 @@ struct CarDataScreen: View {
     var body: some View {
         List {
             if !fields.isEmpty { measuredSection }
+            connectionSection
             importSection
+            resultSection
             if let result, isUnknown(result) { unknown(result) }
             if !fields.isEmpty {
                 important(PortalData.values(of: fields))
@@ -33,6 +37,12 @@ struct CarDataScreen: View {
         }
         .nightBackground()
         .navigationTitle("Gegevens van Volkswagen")
+        .sheet(isPresented: $isSigningIn) {
+            PortalLogin { cookies in
+                portal.signIn(cookies)
+                Task { await refresh() }
+            }
+        }
         .fileImporter(isPresented: $isImporting, allowedContentTypes: [.zip], allowsMultipleSelection: true) { choice in
             if case .success(let urls) = choice, !urls.isEmpty { Task { await load(urls) } }
         }
@@ -42,17 +52,17 @@ struct CarDataScreen: View {
 
     @ViewBuilder private var steps: some View {
         Text("1. Open het portaal van Volkswagen in je browser en log daar in.")
-        Text("2. Bevestig dat jij de auto gebruikt en vraag de gegevens aan.")
+        Text("2. Bevestig dat jij de auto gebruikt en vraag de gegevens doorlopend aan, met een kwartier als interval.")
         Text("3. Wacht tot er bestanden klaarstaan. Dat kan even duren.")
-        Text("4. Download een ZIP en bewaar die in Bestanden.")
-        Text("5. Kies die ZIP op dit scherm. Meer tegelijk mag ook.")
+        Text("4. Log op dit scherm in. De app haalt nieuwe bestanden dan zelf op.")
+        Text("5. Liever niet? Download een ZIP en kies die hier. Meer tegelijk mag ook.")
         if let url = URL(string: "https://eu-data-act.vwgroup-datahub.com/de/en/eu-data-act.html") {
             Link("Naar het portaal", destination: url)
         }
     }
 
     private var stepsFooter: some View {
-        Text("Dit is een proef. Niet elke auto levert gegevens. De app vraagt nooit om je wachtwoord en bewaart je chassisnummer niet.")
+        Text("Dit is een proef. Niet elke auto levert gegevens. De app bewaart je wachtwoord en je chassisnummer niet.")
     }
 
     private var measuredSection: some View {
@@ -63,12 +73,67 @@ struct CarDataScreen: View {
         }
     }
 
+    private var connectionSection: some View {
+        Section {
+            if let session = portal.session {
+                Button("Ververs", systemImage: "arrow.clockwise") { Task { await refresh() } }.disabled(portal.isBusy)
+                if portal.isBusy { ProgressView("Ophalen") }
+                LabeledContent("Laatst gekeken", value: portal.lastChecked.map(Self.moment) ?? "Nog niet")
+                LabeledContent("Ingelogd sinds", value: Self.moment(session.since))
+                Button("Log uit", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                    portal.signOut()
+                    Task { await PortalLogin.clearWebsite() }
+                }
+                .disabled(portal.isBusy)
+            } else {
+                if let ended = portal.endedSession {
+                    Text("Volkswagen heeft je uitgelogd. Je logde in op \(Self.moment(ended.start)) en het werkte tot \(Self.moment(ended.end)).")
+                        .font(.subheadline).foregroundStyle(Color.warning)
+                }
+                Button(portal.endedSession == nil ? "Log in bij Volkswagen" : "Log opnieuw in", systemImage: "person.crop.circle") { isSigningIn = true }
+            }
+            if let message = portal.message { Text(message).font(.subheadline) }
+        } header: {
+            Text("Automatisch ophalen (proef)")
+        } footer: {
+            Text(portal.session == nil
+                 ? "Je logt in op de pagina van Volkswagen zelf. De app bewaart alleen dat je bent ingelogd, op deze iPhone."
+                 : "De app kijkt zelf als je hem opent, hooguit elk kwartier.")
+        }
+    }
+
+    /// Wat het laatste ophalen of kiezen opleverde.
+    @ViewBuilder private var resultSection: some View {
+        if !messages.isEmpty || !report.isEmpty {
+            Section {
+                ForEach(messages, id: \.self) { Text($0).foregroundStyle(Color.warning) }
+                ForEach(report, id: \.self) { Text($0).font(.subheadline) }
+            } header: {
+                Text("Ingelezen")
+            }
+        }
+    }
+
+    private static func moment(_ date: Date) -> String { "\(Dutch.day(date)), \(Dutch.clock(date))" }
+
+    private func refresh() async {
+        (result, messages, report, notes) = (nil, [], [], [:])
+        if let update = await portal.refresh(into: controller, automatic: false) { show(update.result, update.outcome) }
+    }
+
+    private func show(_ found: PortalImport.Result, _ outcome: TripController.PortalOutcome?) {
+        result = found
+        messages = Self.messages(for: found)
+        guard let outcome else { return }
+        report = !found.values.isEmpty ? summary(outcome, values: found.values)
+            : outcome.stored ? ["Er zijn alleen overige gegevens toegevoegd. Kilometerstand, tank en onderhoud zaten er niet in."]
+            : ["De gegevens bewaren lukt niet."]
+    }
+
     private var importSection: some View {
         Section {
             Button("Kies ZIP-bestanden", systemImage: "doc.zipper") { isImporting = true }.disabled(isReading)
             if isReading { ProgressView("Lezen") }
-            ForEach(messages, id: \.self) { Text($0).foregroundStyle(Color.warning) }
-            ForEach(report, id: \.self) { Text($0).font(.subheadline) }
         } footer: {
             Text("Kilometerstand en tankinhoud neemt de app meteen over. Onderhoud alleen als je op Neem over tikt.")
         }
@@ -200,6 +265,7 @@ struct CarDataScreen: View {
 
     private func clear() {
         controller.clearPortalData()
+        portal.forgetFiles()
         (result, messages, report, notes, query) = (nil, [], [], [:], "")
     }
 
@@ -262,15 +328,9 @@ struct CarDataScreen: View {
         defer { isReading = false }
         do {
             let found = try await Task.detached { try PortalImport.read(urls) }.value
-            result = found
-            messages = Self.messages(for: found)
             // Zonder gegevens (leeg, kapot of van twee auto's) verandert er niets.
-            if !found.measurements.isEmpty || !found.values.isEmpty {
-                let outcome = controller.importPortal(found.measurements, values: found.values)
-                report = !found.values.isEmpty ? summary(outcome, values: found.values)
-                    : outcome.stored ? ["Er zijn alleen overige gegevens toegevoegd. Kilometerstand, tank en onderhoud zaten er niet in."]
-                    : ["De gegevens bewaren lukt niet."]
-            }
+            let hasData = !found.measurements.isEmpty || !found.values.isEmpty
+            show(found, hasData ? controller.importPortal(found.measurements, values: found.values) : nil)
         } catch PortalImport.Failure.tooMany {
             messages = ["Kies hooguit \(PortalImport.maxArchives) bestanden tegelijk."]
         } catch {

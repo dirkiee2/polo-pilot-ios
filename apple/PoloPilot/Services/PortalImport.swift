@@ -27,17 +27,26 @@ enum PortalImport {
 
     /// Een kapot of te groot bestand houdt de rest niet tegen. Alleen de grenzen over het geheel geven een fout.
     static func read(_ urls: [URL]) throws -> Result {
-        guard urls.count <= maxArchives else { throw Failure.tooMany }
+        try read(urls.map { url in (name: url.lastPathComponent, load: { try data(at: url) }) })
+    }
+
+    /// Bestanden die al binnen zijn, rechtstreeks van het portaal.
+    static func read(zips: [Data]) throws -> Result {
+        try read(zips.map { zip in (name: "", load: { zip }) })
+    }
+
+    private static func read(_ sources: [(name: String, load: () throws -> Data)]) throws -> Result {
+        guard sources.count <= maxArchives else { throw Failure.tooMany }
         var archives: [[Data]] = [], names: [String] = []
         var empty = 0, unreadable = 0, tooLarge = 0, bytes = 0, contentBytes = 0
-        for url in urls {
+        for source in sources {
             // Het portaal geeft zo een bestand als er niets te melden is.
-            if url.lastPathComponent.lowercased().hasSuffix("_no_content_found.zip") {
+            if source.name.lowercased().hasSuffix("_no_content_found.zip") {
                 empty += 1
                 continue
             }
             do {
-                let data = try data(at: url)
+                let data = try source.load()
                 bytes += data.count
                 guard bytes <= maxTotalBytes else { throw Failure.tooMuch }
                 let archive = try unpack(data)
@@ -54,7 +63,7 @@ enum PortalImport {
             }
         }
         var summary = result(archives, names: names)
-        summary.total = urls.count
+        summary.total = sources.count
         summary.empty += empty
         summary.unreadable += unreadable
         summary.tooLarge = tooLarge

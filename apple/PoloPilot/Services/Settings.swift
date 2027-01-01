@@ -1,7 +1,6 @@
 import Foundation
 import Observation
 import PoloCore
-import Security
 
 @MainActor
 @Observable
@@ -29,7 +28,7 @@ final class Settings {
     /// De kaart *Nog instellen* is weggedrukt.
     var hidesSetup: Bool { didSet { defaults.set(hidesSetup, forKey: "hidesSetup") } }
     var theme: AppTheme { didSet { defaults.set(theme.rawValue, forKey: "theme") } }
-    var tankerkoenigKey: String { didSet { Keychain.save(tankerkoenigKey) } }
+    var tankerkoenigKey: String { didSet { Keychain.save(Data(tankerkoenigKey.utf8), as: .tankerkoenig) } }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -50,33 +49,8 @@ final class Settings {
         sentLimitNotices = defaults.stringArray(forKey: "sentLimitNotices") ?? []
         hidesSetup = defaults.bool(forKey: "hidesSetup")
         theme = defaults.string(forKey: "theme").flatMap(AppTheme.init) ?? .dark
-        tankerkoenigKey = Keychain.load() ?? ""
+        tankerkoenigKey = Keychain.load(.tankerkoenig).flatMap { String(data: $0, encoding: .utf8) } ?? ""
     }
 
     var plan: TripPlan { TripPlan(reserveKm: Double(reserveKm), breakMinutes: breakMinutes) }
-}
-
-private enum Keychain {
-    private static var query: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: "nl.polopilot.app",
-         kSecAttrAccount as String: "tankerkoenig"]
-    }
-
-    static func save(_ value: String) {
-        SecItemDelete(query as CFDictionary)
-        guard !value.isEmpty else { return }
-        var item = query
-        item[kSecValueData as String] = Data(value.utf8)
-        item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        SecItemAdd(item as CFDictionary, nil)
-    }
-
-    static func load() -> String? {
-        var item = query
-        item[kSecReturnData as String] = true
-        var result: CFTypeRef?
-        guard SecItemCopyMatching(item as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
-    }
 }

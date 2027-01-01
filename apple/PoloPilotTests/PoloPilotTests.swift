@@ -957,7 +957,7 @@ extension RitTests {
 }
 
 /// Een kleine ZIP zonder CRC, met elk bestand onverpakt (0) of met deflate (8).
-private func portalZip(_ files: [(name: String, content: String, method: Int)]) throws -> Data {
+func portalZip(_ files: [(name: String, content: String, method: Int)]) throws -> Data {
     func le(_ value: Int, _ length: Int) -> [UInt8] { (0..<length).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) } }
     var data: [UInt8] = [], directory: [UInt8] = []
     for file in files {

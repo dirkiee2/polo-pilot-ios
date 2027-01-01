@@ -197,7 +197,7 @@ De kaart in de rit tekent een vereenvoudigde lijn (Douglas-Peucker, hier 49 van 
 ## Autodata uit het portaal (proef)
 - **Formaat:** een ZIP met JSON (`Data` met `dataFieldName`, `value`, `timestampUtc`), afgeleid uit
   [deze open koppeling](https://github.com/mikrohard/CarConnectivity-connector-vw-eu-data-act) en het voorbeeld van een Caddy diesel.
-  Met deze Polo is het nog niet geprobeerd.
+  Met een echt bestand van deze Polo geprobeerd.
 - **Velden:** `mileage`, `fuel_level_current_level` en de vier `maintenance_interval`-velden. Daarbij is negatief wat je nog hebt.
 - **Alle velden** met een waarde staan op het scherm, per groep, ook als de app ze niet kent. Een onbekend veld toont zijn eigen naam en geen verzonnen eenheid.
 - **Eenheden:** verbruik komt in tienden (`58` is 5,8 l/100 km), de buitentemperatuur in tienden van een kelvin en rijtijd in minuten.
@@ -223,7 +223,21 @@ De kaart in de rit tekent een vereenvoudigde lijn (Douglas-Peucker, hier 49 van 
 - **Geen bedrag per kilometer.** Het onbelaste tarief geldt niet voor een auto van de zaak. Woon-werkverkeer telt als zakelijk ([Belastingdienst](https://www.belastingdienst.nl/wps/wcm/connect/nl/auto-van-de-werkgever/content/hoe-houd-ik-een-sluitende-rittenregistratie-bij)).
 - **Checklist:** punten die naar je werkgever of leasemaatschappij verwijzen hebben geen bron. Waarschuwingen voor snelheidscontroles staan bij Duitsland, Zwitserland en Frankrijk; in Oostenrijk mag een app volgens de ANWB.
 
+## Automatisch ophalen bij Volkswagen (proef)
+- **Inloggen** gebeurt op de pagina van Volkswagen in een webvenster, met het adres in beeld. De app leest niet mee met wat je typt.
+  Alleen de koekjes van het portaal gaan naar de sleutelhanger van deze iPhone. Er is geen server.
+- **Ophalen:** auto, aanvraag (`partial`), lijst en dan de nieuwe ZIP's, hooguit 10 per keer. Het inlezen is hetzelfde als bij een gekozen ZIP.
+- **Wanneer:** bij het openen van de app, hooguit elk kwartier, en met *Ververs*. Op de achtergrond nog niet: eerst zien hoe lang een sessie werkt.
+  Daarom toont het scherm na uitloggen door Volkswagen van wanneer tot wanneer het werkte.
+- **Bewaard:** de sessie, het tijdstip van de laatste controle en het tijdstempel van het laatste bestand. Geen wachtwoord en geen chassisnummer.
+- **Niet volgen:** een doorverwijzing telt als uitgelogd, zodat de sessie nooit naar een ander adres gaat. Bij 429 wacht de app zolang Volkswagen vraagt.
+- **Geen officiële koppeling.** De adressen komen van de
+  [connector van de community](https://github.com/mikrohard/CarConnectivity-connector-vw-eu-data-act). Werkt het niet meer, dan blijft een ZIP kiezen over.
+- **Voorwaarden:** het [contract bij artikel 4](https://eu-data-act.vwgroup-datahub.com/content/dam/b2c/documents/trade-secrets-agreement/vw-cv/DE_Volkswagen_NFZ_PKW_EUDA_Art.%204.1.pdf)
+  verbiedt concurrerend gebruik en het misbruiken van lekken in de beveiliging. Over automatisch ophalen staat er niets in.
+
 ## Privacy
+- Log je in bij Volkswagen, dan staat je sessie in de sleutelhanger van deze iPhone. Uitloggen wist die en alles wat de website bewaarde.
 - Het kenteken staat alleen op de iPhone en gaat alleen naar de RDW op verzoek, of maandelijks als je dat zelf aanzet. Het hoort niet in deze repo.
 - De route staat alleen op de iPhone, is uit te zetten en verdwijnt samen met de rit, 30 dagen na het verwijderen.
 - Een back-up is één JSON-bestand met ritten, routes, reizen, tankbeurten, vaste plekken, auto, kenteken, foto, onderhoud, uitgaven en documenten, zonder de lopende rit. Jij kiest waar het blijft.
