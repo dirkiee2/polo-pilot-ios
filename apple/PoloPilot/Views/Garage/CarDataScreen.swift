@@ -2,11 +2,12 @@ import PoloCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Proef: gegevens van de auto van het EU Data Act-portaal, zelf opgehaald of uit een ZIP. De app bewaart je wachtwoord nooit.
+/// Proef: gegevens van de auto van het EU Data Act-portaal, zelf opgehaald of uit een ZIP.
+/// Je wachtwoord bewaart de app alleen als je het hier zelf invult, in de sleutelhanger.
 struct CarDataScreen: View {
     @Environment(TripController.self) private var controller
     @Environment(PortalConnection.self) private var portal
-    @State private var isSigningIn = false
+    @State private var sheet: PortalSheet?
     @State private var result: PortalImport.Result?
     @State private var isImporting = false
     @State private var isReading = false
@@ -37,12 +38,21 @@ struct CarDataScreen: View {
         }
         .nightBackground()
         .navigationTitle("Gegevens van Volkswagen")
-        .sheet(isPresented: $isSigningIn) {
-            PortalLogin { cookies in
-                portal.signIn(cookies)
-                Task { await refresh() }
+        // Eén venster tegelijk: vanuit de velden kun je naar de website.
+        .sheet(item: $sheet) { item in
+            switch item {
+            case .login:
+                PortalLoginForm(openWebsite: { sheet = .website }) { Task { await refresh() } }
+            case .website:
+                PortalLogin { cookies in
+                    portal.signIn(cookies)
+                    Task { await refresh() }
+                }
             }
         }
+        #if DEBUG
+        .onAppear { if Demo.screen == "autodata-inloggen" { sheet = .login } }
+        #endif
         .fileImporter(isPresented: $isImporting, allowedContentTypes: [.zip], allowsMultipleSelection: true) { choice in
             if case .success(let urls) = choice, !urls.isEmpty { Task { await load(urls) } }
         }
@@ -62,7 +72,7 @@ struct CarDataScreen: View {
     }
 
     private var stepsFooter: some View {
-        Text("Dit is een proef. Niet elke auto levert gegevens. De app bewaart je wachtwoord en je chassisnummer niet.")
+        Text("Dit is een proef. Niet elke auto levert gegevens. De app bewaart je chassisnummer niet. Je wachtwoord alleen als je het hier invult, versleuteld in de sleutelhanger.")
     }
 
     private var measuredSection: some View {
@@ -75,11 +85,18 @@ struct CarDataScreen: View {
 
     private var connectionSection: some View {
         Section {
-            if let session = portal.session {
+            if portal.isConnected {
                 Button("Ververs", systemImage: "arrow.clockwise") { Task { await refresh() } }.disabled(portal.isBusy)
                 if portal.isBusy { ProgressView("Ophalen") }
                 LabeledContent("Laatst gekeken", value: portal.lastChecked.map(Self.moment) ?? "Nog niet")
-                LabeledContent("Ingelogd sinds", value: Self.moment(session.since))
+                if portal.hasLogin {
+                    LabeledContent("Inloggen", value: "Automatisch")
+                } else if let session = portal.session {
+                    LabeledContent("Ingelogd sinds", value: Self.moment(session.since))
+                }
+                if portal.account == .needsUser {
+                    Button("Log in op de website", systemImage: "safari") { sheet = .website }
+                }
                 Button("Log uit", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
                     portal.signOut()
                     Task { await PortalLogin.clearWebsite() }
@@ -90,16 +107,21 @@ struct CarDataScreen: View {
                     Text("Volkswagen heeft je uitgelogd. Je logde in op \(Self.moment(ended.start)) en het werkte tot \(Self.moment(ended.end)).")
                         .font(.subheadline).foregroundStyle(Color.warning)
                 }
-                Button(portal.endedSession == nil ? "Log in bij Volkswagen" : "Log opnieuw in", systemImage: "person.crop.circle") { isSigningIn = true }
+                Button(portal.endedSession == nil ? "Log in bij Volkswagen" : "Log opnieuw in", systemImage: "person.crop.circle") { sheet = .login }
             }
+            if let account = portal.account { Text(account.text).font(.subheadline).foregroundStyle(Color.warning) }
             if let message = portal.message { Text(message).font(.subheadline) }
         } header: {
             Text("Automatisch ophalen (proef)")
         } footer: {
-            Text(portal.session == nil
-                 ? "Je logt in op de pagina van Volkswagen zelf. De app bewaart alleen dat je bent ingelogd, op deze iPhone."
-                 : "De app kijkt als je hem opent, elk kwartier tijdens een rit en nog eens na de rit. Dat laatste moment bepaalt iOS.")
+            Text(connectionFooter)
         }
+    }
+
+    private var connectionFooter: String {
+        guard portal.isConnected else { return "Met je e-mailadres en wachtwoord logt de app zelf weer in, ook tijdens een rit." }
+        let fetches = "De app kijkt als je hem opent, elk kwartier tijdens een rit en nog eens na de rit. Dat laatste moment bepaalt iOS."
+        return portal.hasLogin ? fetches : fetches + " Na ongeveer een uur moet je opnieuw inloggen."
     }
 
     /// Wat het laatste ophalen of kiezen opleverde.
@@ -337,4 +359,10 @@ struct CarDataScreen: View {
             messages = ["Samen zijn deze bestanden te groot. Kies er minder tegelijk."]
         }
     }
+}
+
+/// De vensters om in te loggen.
+private enum PortalSheet: Identifiable {
+    case login, website
+    var id: Self { self }
 }

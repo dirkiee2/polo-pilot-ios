@@ -129,7 +129,25 @@ public struct PortalSession: Codable, Equatable, Sendable {
 
     public init(cookies: [Cookie], since: Date) { (self.cookies, self.since) = (cookies, since) }
 
-    public func isValid(at now: Date) -> Bool { live(now).contains { $0.name == PortalAccess.sessionCookie && !$0.value.isEmpty } }
+    public func isValid(at now: Date) -> Bool {
+        live(now).contains { cookie in
+            guard cookie.name == PortalAccess.sessionCookie, !cookie.value.isEmpty else { return false }
+            // Een minuut eerder al niet meer: het ophalen duurt even.
+            return Self.expiry(ofToken: cookie.value).map { $0 > now.addingTimeInterval(60) } ?? true
+        }
+    }
+
+    /// Tot wanneer de sleutel volgens zichzelf geldt (`exp` van een JWT). Alleen om op tijd opnieuw in te loggen,
+    /// de handtekening controleert het portaal. `nil` als het er niet uit te lezen is.
+    static func expiry(ofToken token: String) -> Date? {
+        let parts = token.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 3 else { return nil }
+        var text = parts[1].replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        text += String(repeating: "=", count: (4 - text.count % 4) % 4)
+        guard let data = Data(base64Encoded: text), let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let seconds = json["exp"] as? NSNumber else { return nil }
+        return Date(timeIntervalSince1970: seconds.doubleValue)
+    }
 
     public func header(at now: Date) -> String { live(now).map { "\($0.name)=\($0.value)" }.joined(separator: "; ") }
 

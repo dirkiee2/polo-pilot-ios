@@ -3,7 +3,7 @@ import Security
 
 /// Geheimen, alleen op deze iPhone. Ze gaan niet mee in een back-up naar een ander toestel.
 enum Keychain {
-    enum Item: String { case tankerkoenig, volkswagen }
+    enum Item: String { case tankerkoenig, volkswagen, volkswagenLogin }
 
     private static func query(_ item: Item) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
@@ -23,6 +23,9 @@ enum Keychain {
         guard SecItemUpdate(query(item) as CFDictionary, values as CFDictionary) == errSecItemNotFound else { return }
         SecItemAdd(query(item).merging(values) { $1 } as CFDictionary, nil)
     }
+
+    /// Of het er is, zonder het te lezen.
+    static func exists(_ item: Item) -> Bool { SecItemCopyMatching(query(item) as CFDictionary, nil) == errSecSuccess }
 
     static func load(_ item: Item) -> Data? {
         var search = query(item)

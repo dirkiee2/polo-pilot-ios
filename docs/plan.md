@@ -89,7 +89,7 @@ Ook melden gebruikers dat CarPlay-automatiseringen sinds iOS 26 soms niet afgaan
 Drie proeven bepalen wat hiervan doorgaat.
 
 - [x] **Proef A, dataportaal van Volkswagen.** Meld de auto aan op het [EU Data Act-portaal](https://eu-data-act.vwgroup-datahub.com/de/en/eu-data-act.html). Andere gebruikers krijgen daar kilometerstand, tankinhoud in procenten en tijd tot onderhoud. Download een ZIP en kies die in de app bij Garage, *Autodata (proef)*.
-  - [x] De import staat klaar. Herkent de app niets, dan toont hij alleen bestandsnamen en veldnamen om door te geven. Je Volkswagen-wachtwoord komt niet in de app.
+  - [x] De import staat klaar. Herkent de app niets, dan toont hij alleen bestandsnamen en veldnamen om door te geven. Voor een ZIP heeft de app je Volkswagen-wachtwoord niet nodig.
   - [x] Geslaagd met een echt bestand van de Polo: kilometerstand, tankinhoud, inspectie, olie, oliepeil, buitentemperatuur en de ritcijfers van de boordcomputer. Geen bereik, deuren of waarschuwingen in dat bestand.
 - [ ] **Proef B, OBD-stekker.** Alleen als proef A niets oplevert. Test met een gratis app welke waarden de auto geeft, vóór er code komt.
   - Tankinhoud, accuspanning, temperatuur en foutcodes zijn standaardwaarden, maar niet elke auto geeft ze. De kilometerstand is niet zeker.
@@ -143,7 +143,9 @@ Uit een proefweek op papier: een week ritten, tanken en invoeren, met de code er
 ## Fase 9: Volkswagen-gegevens vanzelf
 - [x] **Proef:** inloggen bij Volkswagen in de app, nieuwe bestanden ophalen bij het openen en met *Ververs*.
 - [x] Op de iPhone werken inloggen, ophalen en inlezen.
-- [ ] **Op de iPhone te proeven:** hoe lang blijft de sessie werken?
+- [x] De sessie duurt hooguit ongeveer een uur en is niet te verlengen.
+- [x] Zelf weer inloggen met e-mailadres en wachtwoord in de sleutelhanger, zoals jij koos.
+- [ ] **Op de iPhone te proeven:** lukt zelf inloggen, en blijft Volkswagen het toestaan zonder code of captcha?
 - [x] Ophalen tijdens en na een rit.
 - [ ] **Op de iPhone te proeven:** komt het ophalen ook met een vergrendelde iPhone, en wanneer wekt iOS de app na een rit?
 

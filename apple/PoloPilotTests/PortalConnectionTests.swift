@@ -4,13 +4,17 @@ import Testing
 @testable import PoloPilot
 
 /// Een nagebootst portaal. Er gaat in deze tests niets naar internet en alle nummers zijn verzonnen.
-private actor FakePortal {
+actor FakePortal {
     struct Answer { var status = 200, headers = ["Content-Type": "application/json"], body = Data() }
 
     private(set) var requests: [URLRequest] = []
     private var answers: [String: Answer] = [:]
     private var isOffline = false
+    /// Antwoorden die maar één keer komen, vóór de gewone.
+    private var queued: [String: [Answer]] = [:]
 
+    func once(_ part: String, _ answer: Answer) { queued[part, default: []].append(answer) }
+    func forgetRequests() { requests = [] }
     func set(_ part: String, _ answer: Answer) { answers[part] = answer }
     func set(_ part: String, _ json: String) { answers[part] = Answer(body: Data(json.utf8)) }
     func goOffline() { isOffline = true }
@@ -21,17 +25,28 @@ private actor FakePortal {
         requests.append(request)
         guard !isOffline, let url = request.url else { throw URLError(.notConnectedToInternet) }
         let file = request.value(forHTTPHeaderField: "filename")
-        let key = file ?? answers.keys.first { url.path().hasSuffix($0) } ?? ""
-        let answer = answers[key] ?? Answer(status: 404)
+        // Voor het inloggen telt ook de manier en de host, zoals "GET host/pad".
+        let exact = "\(request.httpMethod ?? "GET") \(url.host() ?? "")\(url.path())"
+        let key = file ?? (answers[exact] != nil || queued[exact] != nil ? exact : (Set(answers.keys).union(queued.keys)).first {
+            url.path().hasSuffix($0)
+        } ?? "")
+        let next = queued[key]?.isEmpty == false ? queued[key]?.removeFirst() : nil
+        let answer = next ?? answers[key] ?? Answer(status: 404)
         return (answer.body, HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: nil, headerFields: answer.headers)!)
     }
 }
 
-@MainActor private final class MemoryVault {
+@MainActor final class MemoryVault {
     var data: Data?
+    var login: Data?
+
+    var vault: PortalConnection.Vault {
+        .init(load: { self.data }, save: { self.data = $0 }, loadLogin: { self.login }, saveLogin: { self.login = $0 },
+              hasLogin: { self.login != nil })
+    }
 }
 
-@MainActor private final class Planned {
+@MainActor final class Planned {
     var dates: [Date] = []
 }
 
@@ -51,8 +66,7 @@ private actor FakePortal {
 
     private func connection() -> PortalConnection {
         let portal = portal, memory = memory, planned = planned
-        let connection = PortalConnection(defaults: defaults, vault: .init(load: { memory.data }, save: { memory.data = $0 }),
-                                          transport: { try await portal.answer($0) })
+        let connection = PortalConnection(defaults: defaults, vault: memory.vault, transport: { try await portal.answer($0) })
         connection.schedule = { planned.dates.append($0) }
         return connection
     }

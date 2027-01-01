@@ -224,8 +224,17 @@ De kaart in de rit tekent een vereenvoudigde lijn (Douglas-Peucker, hier 49 van 
 - **Checklist:** punten die naar je werkgever of leasemaatschappij verwijzen hebben geen bron. Waarschuwingen voor snelheidscontroles staan bij Duitsland, Zwitserland en Frankrijk; in Oostenrijk mag een app volgens de ANWB.
 
 ## Automatisch ophalen bij Volkswagen (proef)
-- **Inloggen** gebeurt op de pagina van Volkswagen in een webvenster, met het adres in beeld. De app leest niet mee met wat je typt.
-  Alleen de koekjes van het portaal gaan naar de sleutelhanger van deze iPhone. Er is geen server.
+- **Sessie:** het koekje `access_token` (een JWT) geldt hooguit ongeveer een uur en de website kan het niet verlengen.
+  Daarom bewaart de app, als jij dat kiest, je e-mailadres en wachtwoord in de sleutelhanger en logt hij zelf weer in. Er is geen server.
+- **Inloggen in de app:** je vult de gegevens zelf in. De app volgt de stappen van de website, uitsluitend via https naar het portaal,
+  `identity.vwgroup.io` en `group.identity.vwgroup.io`. Het wachtwoord gaat alleen naar die laatste twee, hooguit één keer per poging.
+  De gegevens worden pas bewaard als het inloggen lukt.
+- **Op de website inloggen** kan ook, in een webvenster met het adres in beeld. De app leest niet mee en bewaart geen wachtwoord;
+  na ongeveer een uur log je opnieuw in.
+- **Je account niet op slot:** bij een geweigerd wachtwoord wist de app de gegevens meteen. Vraagt Volkswagen een captcha, code,
+  voorwaarden, toestemming of iets onbekends, dan probeert de app het niet meer vanzelf tot het met *Ververs* of via de website lukt.
+  De app klikt daar niets weg. Na een storing wacht hij 5, 10, 20, 40 en dan 60 minuten, of zo lang als Volkswagen vraagt.
+- **Nog te proeven op de iPhone:** of zelf inloggen werkt, ook met een vergrendelde iPhone, en of Volkswagen dat blijft toestaan.
 - **Ophalen:** auto, aanvraag (`partial`), lijst en dan de nieuwe ZIP's, hooguit 10 per keer. Het inlezen is hetzelfde als bij een gekozen ZIP.
 - **Wanneer:** bij het openen van de app, tijdens een rit en na een rit, vanzelf hooguit elk kwartier, en met *Ververs*.
   Na een mislukte keer probeert de app het vanzelf pas na 5 minuten weer.
@@ -234,9 +243,9 @@ De kaart in de rit tekent een vereenvoudigde lijn (Douglas-Peucker, hier 49 van 
   hooguit 3 uur. Het echte moment bepaalt iOS, en wie de app wegveegt of verversen op de achtergrond uitzet, krijgt het niet.
 - **Midden in een rit gemeten:** de rit houdt bij wanneer welke afstand is gereden (`progress`), zodat alleen telt wat daarna is gereden.
   Na samenvoegen, splitsen of een ander vertrek vervalt dat en telt weer de tijd.
-- **Hoe lang een sessie werkt** is nog niet bekend. Daarom toont het scherm na uitloggen door Volkswagen van wanneer tot wanneer het werkte.
-- **Bewaard:** de sessie, het tijdstip van de laatste controle, het tijdstempel van het laatste bestand en tot de meting binnen is het einde
-  van de laatste rit. Geen wachtwoord en geen chassisnummer.
+- **Zonder bewaarde gegevens** toont het scherm na uitloggen door Volkswagen van wanneer tot wanneer de sessie werkte.
+- **Bewaard:** in de sleutelhanger de sessie en eventueel je inloggegevens; verder het tijdstip van de laatste controle, het tijdstempel van het laatste bestand en tot de meting binnen is het einde
+  van de laatste rit, en of en wanneer de app weer mag inloggen. Geen chassisnummer.
 - **Sleutelhanger:** leesbaar na de eerste ontgrendeling, anders kan het niet met een vergrendelde iPhone.
 - **Niet volgen:** een doorverwijzing telt als uitgelogd, zodat de sessie nooit naar een ander adres gaat. Bij 429 wacht de app zolang Volkswagen vraagt.
 - **Geen officiële koppeling.** De adressen komen van de
@@ -245,7 +254,8 @@ De kaart in de rit tekent een vereenvoudigde lijn (Douglas-Peucker, hier 49 van 
   verbiedt concurrerend gebruik en het misbruiken van lekken in de beveiliging. Over automatisch ophalen staat er niets in.
 
 ## Privacy
-- Log je in bij Volkswagen, dan staat je sessie in de sleutelhanger van deze iPhone. Uitloggen wist die en alles wat de website bewaarde.
+- Log je in bij Volkswagen, dan staat je sessie in de sleutelhanger van deze iPhone. Vul je je gegevens in de app in, dan ook je
+  e-mailadres en wachtwoord: alleen op dit toestel, niet in een back-up van de app of het logboek. Uitloggen wist alles, ook wat de website bewaarde.
 - Het kenteken staat alleen op de iPhone en gaat alleen naar de RDW op verzoek, of maandelijks als je dat zelf aanzet. Het hoort niet in deze repo.
 - De route staat alleen op de iPhone, is uit te zetten en verdwijnt samen met de rit, 30 dagen na het verwijderen.
 - Een back-up is één JSON-bestand met ritten, routes, reizen, tankbeurten, vaste plekken, auto, kenteken, foto, onderhoud, uitgaven en documenten, zonder de lopende rit. Jij kiest waar het blijft.
