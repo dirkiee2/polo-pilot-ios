@@ -71,6 +71,18 @@ final class TripController: NSObject {
     /// Voor tests te vervangen.
     @ObservationIgnored var notifyLimit: (_ title: String, _ body: String, _ id: String) -> Void = { _, _, _ in }
     @ObservationIgnored let addresses = AddressBook()
+    /// Elke tik van de klok tijdens een rit met tracking.
+    @ObservationIgnored var duringTrip: () -> Void = {}
+    /// Na het bewaren van een afgeronde rit, met het moment van aankomst.
+    @ObservationIgnored var tripArchived: ((Date) -> Void)? {
+        didSet {
+            guard let end = unreportedEnd else { return }
+            unreportedEnd = nil
+            tripArchived?(end)
+        }
+    }
+    /// Een rit die al tijdens `init` werd afgerond, komt zo na het aankoppelen alsnog.
+    @ObservationIgnored private var unreportedEnd: Date?
 
     let settings: Settings
     let logbook: Logbook
@@ -325,6 +337,9 @@ final class TripController: NSObject {
         trips = updated
         logbook.log(event)
         close()
+        if let end = trip.endedAt {
+            if let tripArchived { tripArchived(end) } else { unreportedEnd = end }
+        }
         Task { await fillAddresses() }
         return true
     }
@@ -752,7 +767,8 @@ final class TripController: NSObject {
         new.fuelFromDashboard = nil
         guard saveList({ try store.save(car: new) }) else { return .failed }
         car = new
-        if active?.rangeIsEstimate == true { estimateRange() }
+        // Wat je zelf van het dashboard invulde, gaat voor. Was er nog geen bereik, dan is er nu wel een.
+        if let active, active.rangeKm == nil || active.rangeIsEstimate { estimateRange() }
         return .adopted
     }
 
@@ -993,6 +1009,7 @@ final class TripController: NSObject {
             return
         }
         handle(active?.check(at: now) ?? [])
+        if active != nil, isTracking { duringTrip() }
     }
 
     func receive(_ samples: [GeoSample]) {

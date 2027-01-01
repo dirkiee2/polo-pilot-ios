@@ -7,14 +7,19 @@ struct PoloPilotApp: App {
     @Environment(\.scenePhase) private var phase
     @State private var controller: TripController
     @State private var fuel = FuelService()
-    @State private var portal = PortalConnection()
+    @State private var portal: PortalConnection
 
     init() {
-        let controller = TripController()
+        let controller = TripController(), portal = PortalConnection()
         _controller = State(initialValue: controller)
+        _portal = State(initialValue: portal)
         #if DEBUG
         Demo.apply(to: controller)
+        // Een demoscherm haalt niets op.
+        if Demo.screen != nil { return }
         #endif
+        // Hier en niet bij een scherm: iOS kan de app ook zonder venster starten.
+        portal.follow(controller)
     }
 
     @ViewBuilder private var content: some View {
@@ -40,6 +45,9 @@ struct PoloPilotApp: App {
                 .modifier(ThemeModifier(settings: controller.settings))
                 .tint(.pilot)
         }
+        .backgroundTask(.appRefresh(PortalConnection.taskID)) { [portal, controller] in
+            await portal.followUp(into: controller)
+        }
         .onChange(of: phase) { _, new in
             switch new {
             case .active:
@@ -47,6 +55,7 @@ struct PoloPilotApp: App {
                 #if DEBUG
                 if Demo.screen != nil { return }
                 #endif
+                portal.becameActive()
                 Task { await portal.refresh(into: controller, automatic: true) }
             case .background: controller.enteredBackground()
             default: break

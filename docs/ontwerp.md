@@ -227,9 +227,17 @@ De kaart in de rit tekent een vereenvoudigde lijn (Douglas-Peucker, hier 49 van 
 - **Inloggen** gebeurt op de pagina van Volkswagen in een webvenster, met het adres in beeld. De app leest niet mee met wat je typt.
   Alleen de koekjes van het portaal gaan naar de sleutelhanger van deze iPhone. Er is geen server.
 - **Ophalen:** auto, aanvraag (`partial`), lijst en dan de nieuwe ZIP's, hooguit 10 per keer. Het inlezen is hetzelfde als bij een gekozen ZIP.
-- **Wanneer:** bij het openen van de app, hooguit elk kwartier, en met *Ververs*. Op de achtergrond nog niet: eerst zien hoe lang een sessie werkt.
-  Daarom toont het scherm na uitloggen door Volkswagen van wanneer tot wanneer het werkte.
-- **Bewaard:** de sessie, het tijdstip van de laatste controle en het tijdstempel van het laatste bestand. Geen wachtwoord en geen chassisnummer.
+- **Wanneer:** bij het openen van de app, tijdens een rit en na een rit, vanzelf hooguit elk kwartier, en met *Ververs*.
+  Na een mislukte keer probeert de app het vanzelf pas na 5 minuten weer.
+- **Tijdens een rit:** de klok van de opname vraagt het mee, ook bij een vergrendelde iPhone en in de 30 minuten na *Auto verlaten*.
+- **Na een rit:** iOS mag de app vanaf 20 minuten later even wekken (`BGAppRefreshTask`). Dat herhaalt tot de meting van aankomst binnen is,
+  hooguit 3 uur. Het echte moment bepaalt iOS, en wie de app wegveegt of verversen op de achtergrond uitzet, krijgt het niet.
+- **Midden in een rit gemeten:** de rit houdt bij wanneer welke afstand is gereden (`progress`), zodat alleen telt wat daarna is gereden.
+  Na samenvoegen, splitsen of een ander vertrek vervalt dat en telt weer de tijd.
+- **Hoe lang een sessie werkt** is nog niet bekend. Daarom toont het scherm na uitloggen door Volkswagen van wanneer tot wanneer het werkte.
+- **Bewaard:** de sessie, het tijdstip van de laatste controle, het tijdstempel van het laatste bestand en tot de meting binnen is het einde
+  van de laatste rit. Geen wachtwoord en geen chassisnummer.
+- **Sleutelhanger:** leesbaar na de eerste ontgrendeling, anders kan het niet met een vergrendelde iPhone.
 - **Niet volgen:** een doorverwijzing telt als uitgelogd, zodat de sessie nooit naar een ander adres gaat. Bij 429 wacht de app zolang Volkswagen vraagt.
 - **Geen officiële koppeling.** De adressen komen van de
   [connector van de community](https://github.com/mikrohard/CarConnectivity-connector-vw-eu-data-act). Werkt het niet meer, dan blijft een ZIP kiezen over.

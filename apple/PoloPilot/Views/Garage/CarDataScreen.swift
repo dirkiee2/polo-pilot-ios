@@ -98,7 +98,7 @@ struct CarDataScreen: View {
         } footer: {
             Text(portal.session == nil
                  ? "Je logt in op de pagina van Volkswagen zelf. De app bewaart alleen dat je bent ingelogd, op deze iPhone."
-                 : "De app kijkt zelf als je hem opent, hooguit elk kwartier.")
+                 : "De app kijkt als je hem opent, elk kwartier tijdens een rit en nog eens na de rit. Dat laatste moment bepaalt iOS.")
         }
     }
 

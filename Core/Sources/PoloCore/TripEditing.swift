@@ -29,6 +29,8 @@ public enum TripEditing {
         // Zelf de soort kiezen telt als nakijken.
         result.needsReview = purpose == nil && (first.needsReview || last.needsReview)
         result.endMissing = last.endMissing
+        // De stappen van twee ritten passen niet achter elkaar. Dan telt weer de tijd.
+        result.progress = nil
         result.breaks = first.breaks + last.breaks
         if last.startedAt.timeIntervalSince(firstEnd) > minimumSeconds {
             result.breaks.append(Break(start: firstEnd, end: last.startedAt, automatic: true))
@@ -75,6 +77,7 @@ public enum TripEditing {
               endedAt.timeIntervalSince(secondStart) >= minimumSeconds else { return nil }
 
         var first = trip
+        first.progress = nil
         first.endedAt = firstEnd
         first.endOdometer = nil
         first.endMissing = nil
@@ -82,6 +85,7 @@ public enum TripEditing {
         first.breaks = trip.breaks.filter { $0.end <= firstEnd }.sorted { $0.start < $1.start }
 
         var second = trip
+        second.progress = nil
         second.id = UUID()
         second.startedAt = secondStart
         second.startOdometer = nil
@@ -125,6 +129,8 @@ public enum TripEditing {
     public static func retimed(_ trip: Trip, start: Date, end: Date, now: Date) -> Trip? {
         guard let oldEnd = trip.endedAt, timeProblem(start: start, end: end, now: now) == nil else { return nil }
         var result = trip
+        // De stappen tellen vanaf het vertrek en mogen niet voorbij de aankomst vallen.
+        if start != trip.startedAt || end < oldEnd { result.progress = nil }
         result.startedAt = start
         result.endedAt = end
         result.breaks = trip.breaks.compactMap { pause in

@@ -39,6 +39,48 @@ private let hour: TimeInterval = 3600
         #expect(CarEstimate.odometer(trips: [], refuels: [refuel], active: active, now: t0 + 3 * hour) == 5100)
     }
 
+    @Test func metStappenTeltWatNaHetMomentEchtIsGereden() {
+        // Een uur rijden, anderhalf uur stil, dan een half uur rijden.
+        var stops = trip(0, hours: 3, km: 200)
+        stops.progress = [3600, 150_000, 9000, 150_000, 10_800, 200_000]
+        func driven(since: Double, until: Double? = nil) -> Double {
+            CarEstimate.driven(since: t0 + since * hour, until: until.map { t0 + $0 * hour }, trips: [stops], now: t0 + 10 * hour)
+        }
+        #expect(driven(since: 1) == 50 && driven(since: 2) == 50)
+        #expect(driven(since: 0.5) == 125)
+        #expect(driven(since: -1) == 200 && driven(since: 0, until: 1) == 150)
+        #expect(driven(since: 1, until: 2) == 0 && driven(since: 2, until: 1) == 0)
+        #expect(driven(since: 3) == 0)
+        // De teller gaat voor: de stappen geven alleen de verdeling.
+        stops.startOdometer = 1000
+        stops.endOdometer = 1220
+        #expect(abs(driven(since: 1) - 55) < 0.001)
+    }
+
+    @Test func naDeLaatsteStapStaatDeAutoStil() {
+        var open = trip(0, hours: 0, km: 80)
+        open.endedAt = nil
+        open.progress = [1800, 80_000]
+        #expect(CarEstimate.driven(since: t0 + 900, trips: [open], now: t0 + 2 * hour) == 40)
+        #expect(CarEstimate.driven(since: t0 + hour, trips: [open], now: t0 + 2 * hour) == 0)
+    }
+
+    @Test(arguments: [nil, [], [600, 0], [600]] as [[Int]?])
+    func zonderBruikbareStappenTeltDeTijd(progress: [Int]?) {
+        var old = trip(0, hours: 2, km: 100)
+        old.progress = progress
+        #expect(CarEstimate.driven(since: t0 + hour, trips: [old], now: t0 + 3 * hour) == 50)
+    }
+
+    @Test func stappenZijnNietVerplichtInOudeBestanden() throws {
+        var saved = trip(0, hours: 1, km: 10)
+        let plain = try JSONEncoder().encode(saved)
+        #expect(!String(decoding: plain, as: UTF8.self).contains("progress"))
+        #expect(try JSONDecoder().decode(Trip.self, from: plain).progress == nil)
+        saved.progress = [60, 10_000]
+        #expect(try JSONDecoder().decode(Trip.self, from: JSONEncoder().encode(saved)) == saved)
+    }
+
     @Test func bereikUitEigenVerbruik() throws {
         let refuels = [Refuel(date: t0, liters: 35, odometer: 1000), Refuel(date: t0 + hour, liters: 30, odometer: 1500)]
         var car = Car()

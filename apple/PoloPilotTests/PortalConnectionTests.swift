@@ -14,6 +14,7 @@ private actor FakePortal {
     func set(_ part: String, _ answer: Answer) { answers[part] = answer }
     func set(_ part: String, _ json: String) { answers[part] = Answer(body: Data(json.utf8)) }
     func goOffline() { isOffline = true }
+    func goOnline() { isOffline = false }
     func count(_ part: String) -> Int { requests.filter { $0.url?.path().hasSuffix(part) == true }.count }
 
     func answer(_ request: URLRequest) throws -> (Data, HTTPURLResponse) {
@@ -30,12 +31,17 @@ private actor FakePortal {
     var data: Data?
 }
 
+@MainActor private final class Planned {
+    var dates: [Date] = []
+}
+
 @MainActor
 @Suite struct PortalConnectionTests {
     private let vin = "VERZNNENVAN000001"
     private let portal = FakePortal()
     private let memory = MemoryVault()
     private let defaults = UserDefaults(suiteName: UUID().uuidString)!
+    private let planned = Planned()
     private let controller: TripController
 
     init() {
@@ -44,9 +50,18 @@ private actor FakePortal {
     }
 
     private func connection() -> PortalConnection {
-        let portal = portal, memory = memory
-        return PortalConnection(defaults: defaults, vault: .init(load: { memory.data }, save: { memory.data = $0 }),
-                                transport: { try await portal.answer($0) })
+        let portal = portal, memory = memory, planned = planned
+        let connection = PortalConnection(defaults: defaults, vault: .init(load: { memory.data }, save: { memory.data = $0 }),
+                                          transport: { try await portal.answer($0) })
+        connection.schedule = { planned.dates.append($0) }
+        return connection
+    }
+
+    /// Wacht op werk dat de app zelf in een taak begon.
+    private func wait(until done: () -> Bool) async throws {
+        for _ in 0..<500 where !done() { try await Task.sleep(for: .milliseconds(10)) }
+        let finished = done()
+        #expect(finished)
     }
 
     private func signedIn() -> PortalConnection {
@@ -181,5 +196,115 @@ private actor FakePortal {
         connection.signOut()
         #expect(connection.session == nil && connection.endedSession == nil && memory.data == nil)
         #expect(await connection.refresh(into: controller, automatic: false) == nil)
+    }
+
+    @Test func tijdensEenRitVolgenStandEnGeschatBereik() async throws {
+        var car = Car()
+        car.tankLiters = 40
+        car.portalFuelPercent = 80
+        car.portalRangeKm = 600
+        car.portalFuelReadAt = Date().addingTimeInterval(-3600)
+        controller.save(car)
+        controller.start(TripStart())
+        #expect(controller.active?.rangeIsEstimate == true && controller.active?.rangeKm == 600)
+
+        let now = Date().ISO8601Format()
+        let fields = [("mileage", "48020"), ("fuel_level_current_level", "50"), ("cruising_range_combined", "370")]
+            .map { "{\"dataFieldName\":\"\($0.0)\",\"value\":\"\($0.1)\",\"timestampUtc\":\"\(now)\"}" }.joined(separator: ",")
+        await list(["20261210100000"])
+        await portal.set(name("20261210100000"), .init(headers: ["Content-Type": "application/zip"],
+                                                        body: try portalZip([("a.json", "{\"Data\":[\(fields)]}", 8)])))
+        let connection = signedIn()
+        connection.follow(controller)
+        controller.duringTrip()
+        try await wait { connection.lastChecked != nil && !connection.isBusy }
+        #expect(controller.car.odometerReading == 48_020 && controller.car.portalFuelPercent == 50)
+        // Het bereik komt nu uit de nieuwe meting, niet meer uit die van een uur geleden.
+        let range = try #require(controller.active?.rangeKm)
+        #expect(controller.active?.rangeIsEstimate == true && range < 400)
+        #expect(planned.dates.isEmpty)
+    }
+
+    @Test func metingOnderwegGeeftAlsnogEenBereikMaarVervangtNooitHetJouwe() {
+        controller.start(TripStart())
+        #expect(controller.active?.rangeKm == nil)
+        #expect(controller.adoptFuel(.init(percent: 50, rangeKm: 370, readAt: Date())) == .adopted)
+        #expect(controller.active?.rangeIsEstimate == true && controller.active?.rangeKm == 370)
+        controller.update(rangeKm: 300, stopKm: nil, stopName: nil)
+        #expect(controller.adoptFuel(.init(percent: 49, rangeKm: 360, readAt: Date())) == .adopted)
+        #expect(controller.active?.rangeIsEstimate == false && controller.active?.rangeKm == 300)
+    }
+
+    @Test func naEenMislukteKeerNietMeteenOpnieuw() async {
+        await portal.goOffline()
+        let connection = signedIn()
+        await connection.refresh(into: controller, automatic: true)
+        await connection.refresh(into: controller, automatic: true)
+        #expect(await portal.count("/vehicles") == 1)
+        await connection.refresh(into: controller, automatic: false)
+        #expect(await portal.count("/vehicles") == 2)
+    }
+
+    @Test func naHetBewarenVanEenRitPlantDeApp() async throws {
+        await list([])
+        let connection = signedIn()
+        connection.follow(controller)
+        controller.start(TripStart())
+        let before = Date()
+        controller.finish(odometer: nil, consumption: nil, price: nil)
+        try await wait { !planned.dates.isEmpty && connection.lastChecked != nil && !connection.isBusy }
+        let first = try #require(planned.dates.first)
+        #expect(first >= before.addingTimeInterval(1200) && first <= Date().addingTimeInterval(1200))
+        #expect(await portal.count("/vehicles") == 1)
+    }
+
+    @Test func naDeRitKijktDeAppTotDeAankomstBinnenIs() async throws {
+        await portal.goOffline()
+        await signedIn().tripEnded(at: Date().addingTimeInterval(-60), into: controller)
+        #expect(!planned.dates.isEmpty)
+
+        // Ook na een herstart weet de app nog van de rit.
+        await portal.goOnline()
+        await list([])
+        planned.dates = []
+        await connection().followUp(into: controller)
+        #expect(planned.dates.count == 1)
+
+        // Een kwartier later staat de meting van aankomst klaar.
+        defaults.removeObject(forKey: "portalChecked")
+        await list(["20261210100000"])
+        try await addFile("20261210100000", mileage: 48_000, time: Date().addingTimeInterval(-30).ISO8601Format())
+        planned.dates = []
+        await connection().followUp(into: controller)
+        #expect(controller.car.odometerReading == 48_000)
+        #expect(planned.dates.isEmpty && defaults.object(forKey: "portalTripEnd") == nil)
+    }
+
+    @Test func zonderSessieWordtNietsGepland() async {
+        await connection().tripEnded(at: Date(), into: controller)
+        let connection = signedIn()
+        connection.signOut()
+        await connection.tripEnded(at: Date(), into: controller)
+        #expect(planned.dates.isEmpty && defaults.object(forKey: "portalTripEnd") == nil)
+        #expect(await portal.requests.isEmpty)
+    }
+
+    @Test func leestDeSessieAlsnogBijHetInBeeldKomen() {
+        _ = signedIn()
+        let stored = memory.data
+        // Gestart vóór de eerste ontgrendeling: de sleutelhanger geeft dan niets.
+        memory.data = nil
+        let connection = connection()
+        #expect(connection.session == nil)
+        memory.data = stored
+        connection.becameActive()
+        #expect(connection.session != nil && memory.data != nil)
+    }
+
+    @Test func naUitloggenKomtDeSessieNietTerug() {
+        let connection = signedIn()
+        connection.signOut()
+        connection.becameActive()
+        #expect(connection.session == nil && memory.data == nil)
     }
 }

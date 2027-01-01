@@ -85,12 +85,25 @@ public enum PortalAccess {
         return Array(fresh.filter { !$0.isEmpty }.suffix(maxFiles))
     }
 
+    /// Na een mislukte keer, zoals zonder internet, niet meteen weer.
+    static let retryInterval: TimeInterval = 5 * 60
+
     /// Vanzelf ophalen: niet vaker dan het portaal iets klaarzet.
-    public static func isDue(last: Date?, blockedUntil: Date?, now: Date) -> Bool {
+    public static func isDue(last: Date?, blockedUntil: Date?, lastTry: Date? = nil, now: Date) -> Bool {
         if let blockedUntil, blockedUntil > now { return false }
+        // Ook hier houdt een tijd in de toekomst niets tegen.
+        if let lastTry, lastTry <= now, now.timeIntervalSince(lastTry) < retryInterval { return false }
         guard let last else { return true }
         // Een tijd in de toekomst, na het verzetten van de klok, houdt niets tegen.
         return now.timeIntervalSince(last) >= interval || last > now
+    }
+
+    /// Na een rit staat de meting van aankomst er vaak pas later. Wanneer de app dan weer kijkt,
+    /// of `nil` als die meting binnen is of na drie uur niet meer komt.
+    public static func nextCheck(afterTrip end: Date, newestReading: Date?, now: Date) -> Date? {
+        if let newestReading, newestReading >= end { return nil }
+        guard now < end.addingTimeInterval(3 * 3600) else { return nil }
+        return max(end, now).addingTimeInterval(20 * 60)
     }
 
     private static func stamp(_ text: String) -> String? {

@@ -116,7 +116,8 @@ public struct ActiveTrip: Codable, Equatable, Sendable {
         // Een schatting heeft niemand zelf gezien, dus die waarschuwt wel.
         if !estimated { lowRangeReported = km <= plan.reserveKm } else {
             // Nul betekent eerder een vergeten tankbeurt dan een lege tank. Dat is geen melding waard.
-            lowRangeReported = km <= 0 || lowRangeReported && km <= plan.reserveKm
+            // Een verse schatting kan rond de reserve schommelen. Gemeld blijft gemeld tot ruim erboven.
+            lowRangeReported = km <= 0 || lowRangeReported && km <= plan.reserveKm + 15
         }
     }
 
@@ -238,7 +239,7 @@ public struct ActiveTrip: Codable, Equatable, Sendable {
                 // Wie op de afrit al op Pauze drukt, rijdt nog even door naar de parkeerplaats.
                 if sample.time.timeIntervalSince(pausedAt) < Self.rollOutSeconds {
                     guard distance >= max(20, sample.accuracy), (sample.speed ?? 0) >= 2, distance / elapsed <= 70 else { continue }
-                    trip.gpsMeters += distance
+                    count(distance, at: sample.time)
                     move(to: sample)
                     record(sample)
                     continue
@@ -247,7 +248,7 @@ public struct ActiveTrip: Codable, Equatable, Sendable {
                 guard (sample.speed ?? 0) >= 5, distance >= 300, distance / elapsed <= 70 else { continue }
                 resume(at: sample.time)
                 events.append(.automaticResume)
-                trip.gpsMeters += distance
+                count(distance, at: sample.time)
                 move(to: sample)
                 record(sample, afterGap: isGap)
                 continue
@@ -270,7 +271,7 @@ public struct ActiveTrip: Codable, Equatable, Sendable {
             } else if isGap {
                 trip.hasGap = true
             }
-            trip.gpsMeters += distance
+            count(distance, at: sample.time)
             move(to: sample)
             record(sample, afterGap: isGap)
             parkedReported = false
@@ -289,6 +290,19 @@ public struct ActiveTrip: Codable, Equatable, Sendable {
     public mutating func skipRoute() {
         pendingRoute = nil
         lastRouteTime = nil
+    }
+
+    /// Telt de afstand en houdt bij wanneer die was gereden. Doorrijden verschuift de laatste stap,
+    /// tot die vijf minuten na de vorige ligt. Na een stop blijft het einde ervoor staan.
+    private mutating func count(_ distance: Double, at time: Date) {
+        trip.gpsMeters += distance
+        let seconds = max(0, Int(time.timeIntervalSince(trip.startedAt).rounded()))
+        var marks = trip.progress ?? []
+        if marks.count >= 2 {
+            let last = marks[marks.count - 2], before = marks.count >= 4 ? marks[marks.count - 4] : 0
+            if seconds - last < 120, last - before < 300 { marks.removeLast(2) }
+        }
+        trip.progress = marks + [seconds, Int(trip.gpsMeters.rounded())]
     }
 
     private mutating func move(to sample: GeoSample) {

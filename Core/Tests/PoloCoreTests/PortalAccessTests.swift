@@ -60,6 +60,30 @@ import Testing
         #expect(PortalAccess.isDue(last: now.addingTimeInterval(3600), blockedUntil: nil, now: now))
     }
 
+    @Test func naEenMislukteKeerPasNaVijfMinuten() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func due(_ ago: TimeInterval, last: Date? = nil) -> Bool {
+            PortalAccess.isDue(last: last, blockedUntil: nil, lastTry: now.addingTimeInterval(-ago), now: now)
+        }
+        #expect(!due(20) && !due(299) && due(300))
+        // Een geslaagde keer houdt nog steeds een kwartier tegen.
+        #expect(!due(600, last: now.addingTimeInterval(-600)))
+        #expect(due(-3600))
+    }
+
+    @Test func naDeRitKijktDeAppTotDeAankomstBinnenIs() {
+        let end = Date(timeIntervalSince1970: 1_800_000_000)
+        func next(_ after: TimeInterval, reading: TimeInterval?) -> Date? {
+            PortalAccess.nextCheck(afterTrip: end, newestReading: reading.map { end.addingTimeInterval($0) },
+                                   now: end.addingTimeInterval(after))
+        }
+        #expect(next(0, reading: nil) == end.addingTimeInterval(1200))
+        #expect(next(600, reading: -60) == end.addingTimeInterval(1800))
+        #expect(next(-30, reading: nil) == end.addingTimeInterval(1200))
+        #expect(next(600, reading: 0) == nil && next(600, reading: 30) == nil)
+        #expect(next(3 * 3600 - 1, reading: nil) != nil && next(3 * 3600, reading: nil) == nil)
+    }
+
     @Test func sessieVerlooptEnWordtVerlengd() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         var session = PortalSession(cookies: [.init(name: "access_token", value: "een", expires: now.addingTimeInterval(60)),

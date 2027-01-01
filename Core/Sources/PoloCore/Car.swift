@@ -127,12 +127,17 @@ public enum CarEstimate {
         trips.reduce(0.0) { sum, trip in
             let end = trip.endedAt ?? now
             guard end > date else { return sum }
-            // Valt het moment halverwege een rit, dan telt het deel van de rit daarna, naar verhouding van de tijd.
             let length = end.timeIntervalSince(trip.startedAt)
+            guard length > 0 else { return sum + (trip.startedAt <= until ?? .distantFuture ? trip.distanceKm : 0) }
+            // Valt het moment halverwege een rit, dan telt het deel van de rit daarna. Dat volgt de stappen van de rit,
+            // want naar verhouding van de tijd klopt niet met stops. Zonder stappen kan het niet anders.
+            func share(_ moment: Date) -> Double {
+                guard moment < end else { return 1 }
+                let seconds = max(0, moment.timeIntervalSince(trip.startedAt))
+                return trip.distanceShare(after: seconds) ?? seconds / length
+            }
             let to = until.map { min($0, end) } ?? end
-            let part = length > 0 ? max(0, min(1, to.timeIntervalSince(max(date, trip.startedAt)) / length))
-                : trip.startedAt <= until ?? .distantFuture ? 1 : 0
-            return sum + trip.distanceKm * part
+            return sum + trip.distanceKm * max(0, share(to) - share(max(date, trip.startedAt)))
         }
     }
 

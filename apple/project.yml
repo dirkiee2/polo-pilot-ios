@@ -48,7 +48,8 @@ targets:
         NSLocationWhenInUseUsageDescription: Polo Pilot telt tijdens een rit je kilometers, ook bij een vergrendeld scherm, en zoekt op verzoek tankstations in de buurt.
         NSLocationAlwaysAndWhenInUseUsageDescription: Met Altijd kan Polo Pilot na een herstart weer opnemen terwijl een rit loopt, en zo je kilometers compleet houden.
         NSSupportsLiveActivities: true
-        UIBackgroundModes: [location, audio]
+        UIBackgroundModes: [location, audio, fetch]
+        BGTaskSchedulerPermittedIdentifiers: [nl.polopilot.app.volkswagen]
         UILaunchScreen:
           UIColorName: Night
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]

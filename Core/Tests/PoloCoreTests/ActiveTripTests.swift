@@ -35,6 +35,30 @@ private func drive(_ active: inout ActiveTrip, from km: Double, to end: Double, 
         #expect(a.trip.start?.latitude == 50)
     }
 
+    @Test func houdtBijWanneerWelkeAfstandIsGereden() {
+        var a = trip()
+        drive(&a, from: 0, to: 20, start: 0)
+        // Doorrijden geeft hooguit om de vijf minuten een stap.
+        #expect(a.trip.progress == [300, 10_000, 600, 20_000])
+        // Na een uur stil blijft het einde van voor de stop staan.
+        _ = a.receive([at(22, 4200)], now: t0 + 4200)
+        #expect(a.trip.progress == [300, 10_000, 600, 20_000, 4200, 22_000])
+        _ = a.receive([at(24, 4260)], now: t0 + 4260)
+        _ = a.receive([at(26, 4320)], now: t0 + 4320)
+        #expect(a.trip.progress == [300, 10_000, 600, 20_000, 4200, 22_000, 4320, 26_000])
+        #expect(a.finished(at: t0 + 4320).progress == a.trip.progress)
+    }
+
+    @Test func ookUitrollenEnWegrijdenTijdensEenPauzeTellenInDeStappen() {
+        var a = trip()
+        drive(&a, from: 0, to: 10, start: 0)
+        a.pause(at: t0 + 300)
+        _ = a.receive([at(11, 360)], now: t0 + 360)
+        #expect(a.trip.progress == [300, 10_000, 360, 11_000])
+        _ = a.receive([at(13, 1200)], now: t0 + 1200)
+        #expect(a.pausedAt == nil && a.trip.progress == [300, 10_000, 360, 11_000, 1200, 13_000])
+    }
+
     @Test func ruisBijStilstandTeltNiet() {
         var a = trip()
         for i in 0..<300 {
@@ -398,6 +422,20 @@ private func drive(_ active: inout ActiveTrip, from km: Double, to end: Double, 
         #expect(a.check(at: t0 + 10) == [.lowRange(km: 40)])
         a.setRange(km: 300, at: t0 + 20)
         #expect(!a.rangeIsEstimate)
+    }
+
+    @Test func schattingDieRondDeReserveSchommeltMeldtEenKeer() {
+        var a = trip()
+        func estimate(_ km: Double, _ seconds: Double) -> [TripEvent] {
+            a.setRange(km: km, at: t0 + seconds, estimated: true)
+            return a.check(at: t0 + seconds)
+        }
+        #expect(estimate(55, 0) == [.lowRange(km: 55)])
+        #expect(estimate(70, 10).isEmpty && estimate(58, 20).isEmpty)
+        #expect(estimate(75, 30).isEmpty && estimate(59, 40).isEmpty)
+        // Pas ruim boven de reserve telt een volgende keer weer.
+        #expect(estimate(76, 50).isEmpty)
+        #expect(estimate(59, 60) == [.lowRange(km: 59)])
     }
 
     @Test func geschatBereikVanNulGeeftGeenMelding() {

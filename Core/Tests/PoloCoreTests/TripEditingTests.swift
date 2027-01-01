@@ -17,6 +17,31 @@ private func point(_ seconds: TimeInterval, _ latitude: Double, starts: Bool = f
     RoutePoint(time: t + seconds, latitude: latitude, longitude: 5, speed: 20, startsSegment: starts)
 }
 
+@Suite struct Stappen {
+    private func marked(from: TimeInterval, to: TimeInterval) -> Trip {
+        var result = trip(from: from, to: to, meters: 10_000)
+        result.progress = [300, 5000, Int(to - from), 10_000]
+        return result
+    }
+
+    @Test func samenvoegenEnSplitsenLatenZeVervallen() throws {
+        let merged = try #require(TripEditing.merge(marked(from: 0, to: 600), marked(from: 900, to: 1500)))
+        #expect(merged.progress == nil)
+        let parts = try #require(TripEditing.split(marked(from: 0, to: 600), at: t + 300, route: Route(points: [])))
+        #expect(parts.first.progress == nil && parts.second.progress == nil)
+    }
+
+    @Test func andereTijdenHoudenAlleenKloppendeStappen() throws {
+        let original = marked(from: 0, to: 600)
+        func retimed(_ start: TimeInterval, _ end: TimeInterval) throws -> Trip {
+            try #require(TripEditing.retimed(original, start: t + start, end: t + end, now: t + 10_000))
+        }
+        #expect(try retimed(0, 900).progress == original.progress)
+        #expect(try retimed(60, 600).progress == nil)
+        #expect(try retimed(0, 400).progress == nil)
+    }
+}
+
 @Suite struct Samenvoegen {
     @Test func alleenAfgerondeRittenZonderOverlap() {
         let a = trip(from: 0, to: 600, meters: 1000)

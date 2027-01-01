@@ -97,6 +97,8 @@ private let fullPlace = KnownPlace(id: id(5), name: "Thuis", latitude: 52, longi
         _ = expected.receive([GeoSample(time: t, latitude: 52, longitude: 5, accuracy: 5, speed: 30),
                               GeoSample(time: t + 10, latitude: 52.003, longitude: 5, accuracy: 5, speed: 30)], now: t + 10)
         expected.pause(at: t + 600)
+        // Build 3 hield nog niet bij wanneer welke afstand was gereden.
+        expected.trip.progress = nil
         #expect(try read(ActiveTrip.self, active) == expected)
         // Build 4 schreef `isManual` mee, maar nog niet `needsReview` en de vlag van *Auto verlaten*.
         let fromBuild4 = try read(ActiveTrip.self, active.replacingOccurrences(of: #""note":""}"#, with: #""note":"","isManual":false}"#))

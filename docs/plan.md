@@ -142,8 +142,10 @@ Uit een proefweek op papier: een week ritten, tanken en invoeren, met de code er
 
 ## Fase 9: Volkswagen-gegevens vanzelf
 - [x] **Proef:** inloggen bij Volkswagen in de app, nieuwe bestanden ophalen bij het openen en met *Ververs*.
-- [ ] **Op de iPhone te proeven:** lukt het inloggen, en hoe lang blijft de sessie werken?
-- [ ] **Daarna:** ophalen tijdens en na een rit, als de sessie lang genoeg blijft werken.
+- [x] Op de iPhone werken inloggen, ophalen en inlezen.
+- [ ] **Op de iPhone te proeven:** hoe lang blijft de sessie werken?
+- [x] Ophalen tijdens en na een rit.
+- [ ] **Op de iPhone te proeven:** komt het ophalen ook met een vergrendelde iPhone, en wanneer wekt iOS de app na een rit?
 
 De fasen hierboven beschrijven wat toen is gebouwd, niet wat er nu in de app zit.
 

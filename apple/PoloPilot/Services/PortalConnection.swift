@@ -1,3 +1,4 @@
+import BackgroundTasks
 import Foundation
 import Observation
 import PoloCore
@@ -32,6 +33,20 @@ final class PortalConnection {
     /// Blijft na het uitloggen door Volkswagen staan, om te zien hoe lang een sessie werkt.
     private(set) var endedSession: DateInterval?
     private var blockedUntil: Date?
+    /// Begin van de laatste poging, ook een mislukte.
+    private var lastTry: Date?
+    /// Einde van de rit waarvan de meting van aankomst nog niet binnen is. Blijft na een herstart staan.
+    private var tripEnd: Date? { didSet { defaults.set(tripEnd, forKey: "portalTripEnd") } }
+    private var isResaved = false
+
+    nonisolated static let taskID = "nl.polopilot.app.volkswagen"
+    /// Vraagt iOS om de app rond dit moment even wakker te maken. Voor tests te vervangen.
+    @ObservationIgnored var schedule: (Date) -> Void = { date in
+        let request = BGAppRefreshTaskRequest(identifier: PortalConnection.taskID)
+        request.earliestBeginDate = date
+        // Staat verversen op de achtergrond uit, dan kijkt de app bij het openen.
+        try? BGTaskScheduler.shared.submit(request)
+    }
 
     private let defaults: UserDefaults
     private let vault: Vault
@@ -41,21 +56,31 @@ final class PortalConnection {
         (self.defaults, self.vault, self.transport) = (defaults, vault, transport)
         lastChecked = defaults.object(forKey: "portalChecked") as? Date
         lastFile = defaults.string(forKey: "portalFile")
+        tripEnd = defaults.object(forKey: "portalTripEnd") as? Date
         if let start = defaults.object(forKey: "portalStart") as? Date, let end = defaults.object(forKey: "portalEnd") as? Date, end >= start {
             endedSession = DateInterval(start: start, end: end)
         }
-        session = vault.load().flatMap { try? JSONDecoder().decode(PortalSession.self, from: $0) }
+        session = storedSession()
+    }
+
+    /// Bij het in beeld komen. Een start op de achtergrond vóór de eerste ontgrendeling kan niets lezen, en een
+    /// sessie van een eerdere versie was alleen leesbaar met een ontgrendelde iPhone. Daarom eens opnieuw bewaren.
+    func becameActive() {
+        if session == nil { session = storedSession() }
+        guard session != nil, !isResaved else { return }
+        isResaved = true
+        saveSession()
     }
 
     func signIn(_ cookies: [PortalSession.Cookie]) {
-        (message, blockedUntil) = (nil, nil)
+        (message, blockedUntil, lastTry) = (nil, nil, nil)
         setEnded(nil)
         session = PortalSession(cookies: cookies, since: Date())
         saveSession()
     }
 
     func signOut() {
-        (session, message, lastChecked) = (nil, nil, nil)
+        (session, message, lastChecked, tripEnd) = (nil, nil, nil, nil)
         setEnded(nil)
         vault.save(nil)
     }
@@ -63,17 +88,59 @@ final class PortalConnection {
     /// Na het wissen van de gegevens mag alles opnieuw worden gelezen.
     func forgetFiles() { lastFile = nil }
 
-    /// `automatic` bij het openen van de app: hooguit elk kwartier, en zonder melding als er geen internet is.
+    // MARK: - Tijdens en na een rit
+
+    /// Haalt ook tijdens en na de ritten van deze controller op. Dit hangt niet aan een scherm,
+    /// want iOS kan de app op de achtergrond starten.
+    func follow(_ controller: TripController) {
+        controller.duringTrip = { [self, weak controller] in
+            guard let controller else { return }
+            Task { await refresh(into: controller, automatic: true) }
+        }
+        controller.tripArchived = { [self, weak controller] end in
+            guard let controller else { return }
+            Task { await tripEnded(at: end, into: controller) }
+        }
+    }
+
+    func tripEnded(at end: Date, into controller: TripController) async {
+        guard session != nil else { return }
+        tripEnd = end
+        // Eerst plannen: iOS kan de app al tijdens het ophalen laten slapen.
+        planCheck(for: controller)
+        await followUp(into: controller)
+    }
+
+    /// Ook de achtergrondtaak van iOS, een tijdje na een rit.
+    func followUp(into controller: TripController) async {
+        await refresh(into: controller, automatic: true)
+        planCheck(for: controller)
+    }
+
+    /// Plant de volgende controle na een rit, of vergeet de rit als die niet meer nodig is.
+    private func planCheck(for controller: TripController) {
+        guard let tripEnd else { return }
+        guard session != nil, let next = PortalAccess.nextCheck(afterTrip: tripEnd, newestReading: controller.car.odometerReadAt,
+                                                                 now: Date()) else {
+            self.tripEnd = nil
+            return
+        }
+        // Tijdens een nieuwe rit kijkt de app al elk kwartier.
+        if controller.active == nil { schedule(next) }
+    }
+
+    /// `automatic` als je er niet om vroeg: hooguit elk kwartier, en zonder melding als er geen internet is.
     @discardableResult
     func refresh(into controller: TripController, automatic: Bool) async -> Update? {
         let now = Date()
         guard !isBusy, let started = session else { return nil }
         if automatic {
-            guard PortalAccess.isDue(last: lastChecked, blockedUntil: blockedUntil, now: now) else { return nil }
+            guard PortalAccess.isDue(last: lastChecked, blockedUntil: blockedUntil, lastTry: lastTry, now: now) else { return nil }
         } else if let blockedUntil, blockedUntil > now {
             message = "Volkswagen vraagt om even te wachten. Probeer het na \(Dutch.clock(blockedUntil)) opnieuw."
             return nil
         }
+        lastTry = now
         isBusy = true
         defer { isBusy = false }
         message = nil
@@ -84,14 +151,24 @@ final class PortalConnection {
             // Tijdens het ophalen kun je zijn uitgelogd.
             guard session?.since == started.since else { return nil }
             saveSession()
-            if !zips.isEmpty { update = try await read(zips, reached: reached, into: controller) }
+            if !zips.isEmpty {
+                controller.logbook.log("Volkswagen: nieuwe bestanden opgehaald")
+                update = try await read(zips, reached: reached, into: controller)
+            } else if stopped == nil {
+                controller.logbook.log("Volkswagen: niets nieuws")
+            }
             if let stopped { throw stopped }
         } catch let problem as Problem {
-            handle(problem, started: started)
+            handle(problem, started: started, logbook: controller.logbook)
         } catch is PortalImport.Failure {
+            controller.logbook.log("Volkswagen: ophalen mislukt")
             message = "Samen zijn de nieuwe bestanden te groot om te lezen."
         } catch {
-            if !automatic { message = "Het portaal van Volkswagen is niet bereikbaar. Controleer je internet en probeer het opnieuw." }
+            // Stopt iOS de achtergrondtaak, dan is er niets mis.
+            if !Task.isCancelled {
+                controller.logbook.log("Volkswagen: ophalen mislukt", code: (error as NSError).code)
+                if !automatic { message = "Het portaal van Volkswagen is niet bereikbaar. Controleer je internet en probeer het opnieuw." }
+            }
         }
         return update
     }
@@ -183,19 +260,22 @@ final class PortalConnection {
         }
     }
 
-    private func handle(_ problem: Problem, started: PortalSession) {
+    private func handle(_ problem: Problem, started: PortalSession, logbook: Logbook) {
         switch problem {
         case .signedOut:
             guard session?.since == started.since else { return }
             let worked = defaults.object(forKey: "portalWorked") as? Date ?? started.since
             setEnded(DateInterval(start: started.since, end: max(started.since, worked)))
-            session = nil
+            logbook.log("Volkswagen: uitgelogd")
+            (session, tripEnd) = (nil, nil)
             vault.save(nil)
         case .tooMany(let wait):
             let until = Date().addingTimeInterval(min(max(wait ?? PortalAccess.interval, 60), 86_400))
             blockedUntil = until
+            logbook.log("Volkswagen: ophalen mislukt", code: 429)
             message = "Volkswagen vraagt om even te wachten. Probeer het na \(Dutch.clock(until)) opnieuw."
         case .missing, .unavailable:
+            logbook.log("Volkswagen: ophalen mislukt")
             message = "Het portaal van Volkswagen geeft nu geen bruikbaar antwoord. Probeer het later opnieuw, of kies zelf een ZIP."
         }
     }
@@ -204,6 +284,10 @@ final class PortalConnection {
         endedSession = interval
         defaults.set(interval?.start, forKey: "portalStart")
         defaults.set(interval?.end, forKey: "portalEnd")
+    }
+
+    private func storedSession() -> PortalSession? {
+        vault.load().flatMap { try? JSONDecoder().decode(PortalSession.self, from: $0) }
     }
 
     private func saveSession() { vault.save(session.flatMap { try? JSONEncoder().encode($0) }) }

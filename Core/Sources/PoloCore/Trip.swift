@@ -64,6 +64,9 @@ public struct Trip: Codable, Identifiable, Equatable, Sendable {
     public var privateDetourKm: Double?
     /// `true`: de opname stopte tijdens het rijden. Waar en wanneer de rit eindigde, is onbekend.
     public var endMissing: Bool?
+    /// Wanneer welke afstand was gereden, als paren achter elkaar: seconden sinds `startedAt` en GPS-meters.
+    /// De laatste stap is de laatste beweging. Leeg bij oude en zelf ingevoerde ritten, en na aanpassen.
+    public var progress: [Int]?
 
     public init(id: UUID = UUID(), purpose: TripPurpose = .personal, startedAt: Date, startOdometer: Int? = nil) {
         self.id = id
@@ -101,6 +104,7 @@ public struct Trip: Codable, Identifiable, Equatable, Sendable {
         deviatingRoute = try values.decodeIfPresent(String.self, forKey: .deviatingRoute)
         privateDetourKm = try values.decodeIfPresent(Double.self, forKey: .privateDetourKm)
         endMissing = try values.decodeIfPresent(Bool.self, forKey: .endMissing)
+        progress = try values.decodeIfPresent([Int].self, forKey: .progress)
     }
 
     public var odometerKm: Int? {
@@ -120,6 +124,21 @@ public struct Trip: Codable, Identifiable, Equatable, Sendable {
     public var fuelCost: Double? {
         guard let liters, let pricePerLiter else { return nil }
         return liters * pricePerLiter
+    }
+
+    /// Welk deel van de afstand na zoveel seconden was gereden. `nil` zonder bruikbare stappen.
+    func distanceShare(after seconds: Double) -> Double? {
+        guard let progress, progress.count.isMultiple(of: 2), let total = progress.last, total > 0 else { return nil }
+        var from = (seconds: 0.0, meters: 0.0)
+        for index in stride(from: 0, to: progress.count, by: 2) {
+            let to = (seconds: Double(progress[index]), meters: Double(progress[index + 1]))
+            if seconds < to.seconds {
+                let part = (seconds - from.seconds) / (to.seconds - from.seconds)
+                return (from.meters + (to.meters - from.meters) * part) / Double(total)
+            }
+            from = to
+        }
+        return 1
     }
 
     public var breakSeconds: TimeInterval { breaks.reduce(0) { $0 + $1.seconds } }
