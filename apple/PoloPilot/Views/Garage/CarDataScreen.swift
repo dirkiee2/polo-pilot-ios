@@ -89,6 +89,9 @@ struct CarDataScreen: View {
                 Button("Ververs", systemImage: "arrow.clockwise") { Task { await refresh() } }.disabled(portal.isBusy)
                 if portal.isBusy { ProgressView("Ophalen") }
                 LabeledContent("Laatst gekeken", value: portal.lastChecked.map(Self.moment) ?? "Nog niet")
+                if let date = PortalData.values(of: fields).odometer?.measuredAt {
+                    LabeledContent("Kilometerstand van", value: Self.moment(date))
+                }
                 if portal.hasLogin {
                     LabeledContent("Inloggen", value: "Automatisch")
                 } else if let session = portal.session {
@@ -120,7 +123,7 @@ struct CarDataScreen: View {
 
     private var connectionFooter: String {
         guard portal.isConnected else { return "Met je e-mailadres en wachtwoord logt de app zelf weer in, ook tijdens een rit." }
-        let fetches = "De app kijkt als je hem opent, elk kwartier tijdens een rit en nog eens na de rit. Dat laatste moment bepaalt iOS."
+        let fetches = "De app kijkt als je hem opent, elk kwartier tijdens een rit en nog eens na de rit. Dat laatste moment bepaalt iOS. Je auto lijkt zijn stand vooral rond starten en stoppen door te geven. Onderweg telt de app de GPS-kilometers erbij op."
         return portal.hasLogin ? fetches : fetches + " Na ongeveer een uur moet je opnieuw inloggen."
     }
 
@@ -140,14 +143,14 @@ struct CarDataScreen: View {
 
     private func refresh() async {
         (result, messages, report, notes) = (nil, [], [], [:])
-        if let update = await portal.refresh(into: controller, automatic: false) { show(update.result, update.outcome) }
+        if let update = await portal.refresh(into: controller, automatic: false) { show(update.result, update.outcome, news: update.news) }
     }
 
-    private func show(_ found: PortalImport.Result, _ outcome: TripController.PortalOutcome?) {
+    private func show(_ found: PortalImport.Result, _ outcome: TripController.PortalOutcome?, news: CarData.News? = nil) {
         result = found
         messages = Self.messages(for: found)
         guard let outcome else { return }
-        report = !found.values.isEmpty ? summary(outcome, values: found.values)
+        report = !found.values.isEmpty ? summary(outcome, values: found.values, news: news)
             : outcome.stored ? ["Er zijn alleen overige gegevens toegevoegd. Kilometerstand, tank en onderhoud zaten er niet in."]
             : ["De gegevens bewaren lukt niet."]
     }
@@ -314,9 +317,11 @@ struct CarDataScreen: View {
     }
 
     /// Per onderdeel wat er is gebeurd, of waarom niet.
-    private func summary(_ outcome: TripController.PortalOutcome, values: CarData) -> [String] {
-        let odometer = outcome.odometer.map { note(for: $0) } ?? (values.odometer == nil ? "Niet in deze bestanden." : "Niet overgenomen: het meetmoment ontbreekt.")
-        let fuel = outcome.fuel.map { note(for: $0) } ?? (values.fuelPercent == nil && values.rangeKm == nil
+    /// `news` alleen na zelf ophalen: dan herhaalt een bestand vaak wat de app al had.
+    private func summary(_ outcome: TripController.PortalOutcome, values: CarData, news: CarData.News?) -> [String] {
+        let same = "Geen nieuwere meting."
+        let odometer = outcome.odometer.map { news?.odometer == false && $0 != .failed ? same : note(for: $0) } ?? (values.odometer == nil ? "Niet in deze bestanden." : "Niet overgenomen: het meetmoment ontbreekt.")
+        let fuel = outcome.fuel.map { news?.fuel == false && $0 != .failed ? same : note(for: $0) } ?? (values.fuelPercent == nil && values.rangeKm == nil
             ? "Niet in deze bestanden." : "Niet overgenomen: het meetmoment ontbreekt.")
         return (outcome.stored ? [] : ["De gegevens bewaren lukt niet."]) + ["Kilometerstand: \(odometer)", "Tank en bereik: \(fuel)"]
     }

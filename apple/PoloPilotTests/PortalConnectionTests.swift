@@ -125,6 +125,23 @@ actor FakePortal {
         #expect(await restarted.refresh(into: controller, automatic: false)?.result.total == 2)
     }
 
+    @Test func zegtOfErEenNieuwereStandInZat() async throws {
+        try await prepare()
+        let connection = signedIn()
+        #expect(await connection.refresh(into: controller, automatic: false)?.news == .init(odometer: true, fuel: false))
+        // Een nieuw bestand met dezelfde meting als daarvoor.
+        await list(["20261210103000", "20261210101500"])
+        try await addFile("20261210103000", mileage: 48_012, time: "2026-12-10T10:15:00Z")
+        let second = await connection.refresh(into: controller, automatic: false)
+        #expect(second?.result.total == 1 && second?.news == .init(odometer: false, fuel: false))
+        controller.logbook.flush()
+        let log = try String(contentsOf: controller.logbook.file, encoding: .utf8)
+        #expect(log.contains("Volkswagen: nieuwere kilometerstand\n") && log.contains("geen nieuwere kilometerstand of tankinhoud"))
+        #expect(!log.contains("niet overgenomen"))
+        // De stand zelf hoort niet in het logboek. De regel met minuten is een ander getal.
+        #expect(!log.split(separator: "\n").contains { !$0.contains("minuten") && $0.contains("48012") })
+    }
+
     @Test func bewaartGeenChassisnummer() async throws {
         try await prepare()
         await signedIn().refresh(into: controller, automatic: false)

@@ -145,9 +145,11 @@ Uit een proefweek op papier: een week ritten, tanken en invoeren, met de code er
 - [x] Op de iPhone werken inloggen, ophalen en inlezen.
 - [x] De sessie duurt hooguit ongeveer een uur en is niet te verlengen.
 - [x] Zelf weer inloggen met e-mailadres en wachtwoord in de sleutelhanger, zoals jij koos.
-- [ ] **Op de iPhone te proeven:** lukt zelf inloggen, en blijft Volkswagen het toestaan zonder code of captcha?
+- [x] Zelf inloggen werkt op de iPhone, ook elk uur opnieuw tijdens een rit.
 - [x] Ophalen tijdens en na een rit.
-- [ ] **Op de iPhone te proeven:** komt het ophalen ook met een vergrendelde iPhone, en wanneer wekt iOS de app na een rit?
+- [x] Ophalen elk kwartier tijdens een rit werkt op de achtergrond.
+- [ ] **Op de iPhone te proeven:** wanneer wekt iOS de app na een rit?
+- [ ] **Te volgen in het logboek:** wanneer geeft de auto een nieuwere kilometerstand en tankinhoud door?
 
 De fasen hierboven beschrijven wat toen is gebouwd, niet wat er nu in de app zit.
 

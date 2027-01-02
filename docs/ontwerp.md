@@ -241,6 +241,9 @@ De kaart in de rit tekent een vereenvoudigde lijn (Douglas-Peucker, hier 49 van 
 - **Tijdens een rit:** de klok van de opname vraagt het mee, ook bij een vergrendelde iPhone en in de 30 minuten na *Auto verlaten*.
 - **Na een rit:** iOS mag de app vanaf 20 minuten later even wekken (`BGAppRefreshTask`). Dat herhaalt tot de meting van aankomst binnen is,
   hooguit 3 uur. Het echte moment bepaalt iOS, en wie de app wegveegt of verversen op de achtergrond uitzet, krijgt het niet.
+- **Wat de auto doorgeeft:** er staat elk kwartier een bestand klaar, maar tijdens een lange rit veranderden stand en tank maar een paar keer,
+  steeds kort na (opnieuw) verbinden met de auto. Het scherm toont daarom ook van wanneer de kilometerstand is, en het logboek per keer of er
+  een nieuwere meting in zat en hoe oud die is, zonder de waarden.
 - **Midden in een rit gemeten:** de rit houdt bij wanneer welke afstand is gereden (`progress`), zodat alleen telt wat daarna is gereden.
   Na samenvoegen, splitsen of een ander vertrek vervalt dat en telt weer de tijd.
 - **Zonder bewaarde gegevens** toont het scherm na uitloggen door Volkswagen van wanneer tot wanneer de sessie werkte.

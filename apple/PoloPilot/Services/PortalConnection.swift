@@ -36,6 +36,7 @@ final class PortalConnection {
         var result: PortalImport.Result
         /// `nil` als er niets in stond om over te nemen.
         var outcome: TripController.PortalOutcome?
+        var news = CarData.News(odometer: false, fuel: false)
     }
 
     private enum Problem: Error { case signedOut, tooMany(TimeInterval?), missing, unavailable }
@@ -406,11 +407,28 @@ final class PortalConnection {
         guard session?.since == since else { return nil }
         var update = Update(result: result)
         if !result.measurements.isEmpty || !result.values.isEmpty {
+            update.news = result.values.news(since: PortalData.values(of: controller.portalFields))
             update.outcome = controller.importPortal(result.measurements, values: result.values)
+            log(update, to: controller.logbook)
         }
         // Lukt bewaren niet, dan komen dezelfde bestanden de volgende keer terug.
         if update.outcome?.stored != false, let reached, !reached.isEmpty { lastFile = reached }
         return update
+    }
+
+    /// Wat het ophalen opleverde, zonder de waarden zelf. Zo is te zien wanneer de auto echt iets doorgeeft.
+    private func log(_ update: Update, to logbook: Logbook) {
+        switch (update.news.odometer, update.news.fuel) {
+        case (true, true): logbook.log("Volkswagen: nieuwere kilometerstand en tankinhoud")
+        case (true, false): logbook.log("Volkswagen: nieuwere kilometerstand")
+        case (false, true): logbook.log("Volkswagen: nieuwere tankinhoud")
+        case (false, false): logbook.log("Volkswagen: geen nieuwere kilometerstand of tankinhoud")
+        }
+        if update.news.odometer, update.outcome?.odometer != .adopted { logbook.log("Volkswagen: nieuwere kilometerstand niet overgenomen") }
+        if update.news.fuel, update.outcome?.fuel != .adopted { logbook.log("Volkswagen: nieuwere tankinhoud niet overgenomen") }
+        if let date = update.result.values.odometer?.measuredAt {
+            logbook.log("Volkswagen: kilometerstand gemeten, minuten geleden", code: Int(Date().timeIntervalSince(date) / 60))
+        }
     }
 
     private func fetch(_ url: URL, headers: [String: String] = [:]) async throws -> Data {

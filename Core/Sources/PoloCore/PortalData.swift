@@ -58,6 +58,22 @@ public extension CarData {
         return ServicePlan(km: plans.compactMap(\.km).min(), date: plans.compactMap(\.date).min())
     }
 
+    /// Wat later is gemeten dan wat je al had. Een nieuw bestand kan ook alleen oude metingen herhalen.
+    struct News: Equatable, Sendable {
+        public var odometer: Bool
+        public var fuel: Bool
+
+        public init(odometer: Bool, fuel: Bool) { (self.odometer, self.fuel) = (odometer, fuel) }
+    }
+
+    func news(since known: CarData) -> News {
+        func isNewer(_ new: [Reading?], _ old: [Reading?]) -> Bool {
+            guard let date = new.compactMap({ $0?.measuredAt }).max() else { return false }
+            return date > old.compactMap { $0?.measuredAt }.max() ?? .distantPast
+        }
+        return News(odometer: isNewer([odometer], [known.odometer]), fuel: isNewer([fuelPercent, rangeKm], [known.fuelPercent, known.rangeKm]))
+    }
+
     /// Tankinhoud en actieradius die je samen kunt overnemen.
     struct FuelMeasurement: Equatable, Sendable {
         public var percent: Int?

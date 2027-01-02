@@ -108,3 +108,18 @@ private func zip(_ files: [(name: String, content: String)], method: Int = 0, fl
         #expect(try JSONDecoder().decode(Car.self, from: JSONEncoder().encode(car)) == car)
     }
 }
+
+@Suite struct NieuwereMeting {
+    private let t = Date(timeIntervalSince1970: 1_796_000_000)
+
+    @Test func alleenEenLaterMeetmomentIsNieuws() {
+        let known = CarData(odometer: .init(100, at: t), fuelPercent: .init(50, at: t))
+        #expect(known.news(since: CarData()) == .init(odometer: true, fuel: true))
+        #expect(known.news(since: known) == .init(odometer: false, fuel: false))
+        let later = CarData(odometer: .init(100, at: t + 60), fuelPercent: .init(50, at: t), rangeKm: .init(300, at: t))
+        #expect(later.news(since: known) == .init(odometer: true, fuel: false))
+        #expect(CarData(rangeKm: .init(300, at: t + 60)).news(since: known) == .init(odometer: false, fuel: true))
+        // Zonder meetmoment is niet te zeggen of het nieuwer is.
+        #expect(CarData(odometer: .init(200, at: nil)).news(since: known).odometer == false)
+    }
+}
